@@ -67,282 +67,6 @@ function extractPhysicalForm(desc: string): string {
   return desc.slice(0, 800);
 }
 
-interface ExtractedVisualTags {
-  genderTag: string;
-  ageTag: string;
-  ageLabel: string;
-  ageProse: string;
-  hairTags: string[];
-  eyeTags: string[];
-  featureTags: string[];
-  buildTags: string[];
-  clothingTags: string[];
-  expressionTag: string;
-}
-
-/**
- * Deterministically parses visual attributes from character description/form
- * directly aligned with Weaver's Booru tag extraction architecture.
- */
-function extractDeterministicTags(desc: string, name: string): ExtractedVisualTags {
-  const text = (desc + " " + name).toLowerCase();
-
-  // Gender detection
-  const isMale =
-    /\b(he|him|his|man|male|boy|prince|king|guy|husband|father|brother)\b/i.test(text) &&
-    !/\b(she|her|hers|woman|female|girl|princess|queen|wife|mother|sister)\b/i.test(text);
-  const genderTag = isMale ? "1boy" : "1girl";
-
-  // Age detection & Life Stage anchoring
-  let numericalAge: number | undefined;
-  const numMatch =
-    text.match(/\b(?:age|aged)\s*[:=]?\s*(\d{1,3})\b/) ||
-    text.match(/\b(\d{1,3})[- ]*(?:years?[- ]*old|y[\/.]?o)\b/) ||
-    text.match(/\bin\s+(?:her|his|their)\s+(\d0)s\b/);
-
-  if (numMatch && numMatch[1]) {
-    const val = parseInt(numMatch[1], 10);
-    if (!isNaN(val) && val > 0 && val < 200) {
-      numericalAge = val;
-    }
-  }
-
-  // Word-based decade matching (in her twenties, in his sixties, etc.)
-  if (numericalAge === undefined) {
-    if (/\bin\s+(?:her|his|their)\s+(?:early|mid|late)?\s*twenties\b/i.test(text)) numericalAge = 25;
-    else if (/\bin\s+(?:her|his|their)\s+(?:early|mid|late)?\s*thirties\b/i.test(text)) numericalAge = 35;
-    else if (/\bin\s+(?:her|his|their)\s+(?:early|mid|late)?\s*forties\b/i.test(text)) numericalAge = 45;
-    else if (/\bin\s+(?:her|his|their)\s+(?:early|mid|late)?\s*fifties\b/i.test(text)) numericalAge = 55;
-    else if (/\bin\s+(?:her|his|their)\s+(?:early|mid|late)?\s*sixties\b/i.test(text)) numericalAge = 65;
-    else if (/\bin\s+(?:her|his|their)\s+(?:early|mid|late)?\s*seventies\b/i.test(text)) numericalAge = 75;
-    else if (/\bin\s+(?:her|his|their)\s+(?:early|mid|late)?\s*eighties\b/i.test(text)) numericalAge = 85;
-    else if (/\bin\s+(?:her|his|their)\s+(?:early|mid|late)?\s*nineties\b/i.test(text)) numericalAge = 95;
-  }
-
-  const isElderlySemantic = /\b(elderly|old lady|old woman|old man|grandmother|grandma|granny|crone|geriatric|senior citizen|aged woman|aged man|wrinkles|wrinkled skin|crow's feet|silver-haired elder|octogenarian|septuagenarian|nonagenarian|frail elder|old age)\b/i.test(text);
-  const isMatureSemantic = /\b(middle[- ]aged|mature woman|mature female|mature man|mature male|matriarch|milf|dilf|cougar|motherly|fatherly|matron|matronly)\b/i.test(text);
-
-  let ageTag = "";
-  let ageLabel = "";
-  let ageProse = "";
-
-  if ((numericalAge !== undefined && numericalAge >= 58) || (numericalAge === undefined && isElderlySemantic)) {
-    const ageNumStr = numericalAge ? ` (${numericalAge} years old)` : "";
-    if (isMale) {
-      ageTag = "elderly_man, old_man, wrinkles";
-      ageLabel = `Elderly man${ageNumStr} — authentic facial wrinkles, senior facial structure, aged features`;
-      ageProse = `an elderly man${ageNumStr} with authentic facial wrinkles and senior features`;
-    } else {
-      ageTag = "elderly_woman, old_woman, wrinkles";
-      ageLabel = `Elderly woman / old lady${ageNumStr} — authentic facial wrinkles, grandmotherly/senior facial structure, aged features`;
-      ageProse = `an elderly woman${ageNumStr} with authentic facial wrinkles and senior features`;
-    }
-  } else if ((numericalAge !== undefined && numericalAge >= 38) || isMatureSemantic) {
-    const ageNumStr = numericalAge ? ` (${numericalAge} years old)` : "";
-    if (isMale) {
-      ageTag = "mature_male, middle-aged_male";
-      ageLabel = `Mature / middle-aged man${ageNumStr}`;
-      ageProse = `a mature middle-aged man${ageNumStr}`;
-    } else {
-      ageTag = "mature_female, middle-aged_woman";
-      ageLabel = `Mature / middle-aged woman${ageNumStr}`;
-      ageProse = `a mature middle-aged woman${ageNumStr}`;
-    }
-  } else if (numericalAge !== undefined && numericalAge >= 20) {
-    if (numericalAge >= 28) {
-      ageTag = isMale ? "adult_male, 30yo" : "adult_woman, 30yo";
-      ageLabel = `Adult (${numericalAge} years old)`;
-      ageProse = isMale ? `a ${numericalAge}-year-old adult man` : `a ${numericalAge}-year-old adult woman`;
-    } else {
-      ageTag = isMale ? "young_man, 20yo" : "young_woman, 20yo";
-      ageLabel = `Young adult (${numericalAge} years old)`;
-      ageProse = isMale ? `a young man (${numericalAge}yo)` : `a young woman (${numericalAge}yo)`;
-    }
-  } else if (numericalAge !== undefined) {
-    ageTag = isMale ? "young_man, 18yo" : "young_woman, 18yo";
-    ageLabel = `Young adult (${numericalAge} years old)`;
-    ageProse = isMale ? `an 18-year-old young man` : `an 18-year-old young woman`;
-  }
-  // If no age is explicitly stated or detected, leave ageTag/ageLabel empty rather than inventing one.
-
-  const hairTags: string[] = [];
-  const hairColors = [
-    "silver",
-    "white",
-    "black",
-    "blonde",
-    "blond",
-    "brown",
-    "blue",
-    "red",
-    "pink",
-    "purple",
-    "green",
-    "orange",
-    "grey",
-    "gray",
-    "dark",
-    "light blue",
-    "cyan",
-    "crimson",
-    "golden",
-  ];
-  for (const color of hairColors) {
-    const norm = color.replace(" ", "_");
-    if (
-      new RegExp(`\\b${color}\\s+(?:colored\\s+)?hair\\b`, "i").test(text) ||
-      new RegExp(`\\bhair\\s*:\\s*[^,\\n]*\\b${color}\\b`, "i").test(text)
-    ) {
-      hairTags.push(`${norm}_hair`);
-      break;
-    }
-  }
-
-  const hairStyles: Array<[string, string]> = [
-    ["long hair", "long_hair"],
-    ["short hair", "short_hair"],
-    ["medium hair", "medium_hair"],
-    ["ponytail", "ponytail"],
-    ["twintails", "twintails"],
-    ["twin tails", "twintails"],
-    ["braid", "braid"],
-    ["bob cut", "bob_cut"],
-    ["bangs", "bangs"],
-    ["ahoge", "ahoge"],
-    ["messy hair", "messy_hair"],
-    ["wavy hair", "wavy_hair"],
-    ["curly hair", "curly_hair"],
-  ];
-  for (const [pattern, tag] of hairStyles) {
-    if (new RegExp(`\\b${pattern}\\b`, "i").test(text) && !hairTags.includes(tag)) {
-      hairTags.push(tag);
-    }
-  }
-
-  const eyeTags: string[] = [];
-  const eyeColors = [
-    "blue",
-    "red",
-    "green",
-    "amber",
-    "golden",
-    "gold",
-    "brown",
-    "purple",
-    "violet",
-    "hazel",
-    "yellow",
-    "grey",
-    "gray",
-    "crimson",
-  ];
-  for (const color of eyeColors) {
-    const norm = color.replace(" ", "_");
-    if (
-      new RegExp(`\\b${color}\\s+(?:colored\\s+)?eyes\\b`, "i").test(text) ||
-      new RegExp(`\\beyes?\\s*:\\s*[^,\\n]*\\b${color}\\b`, "i").test(text)
-    ) {
-      eyeTags.push(`${norm}_eyes`);
-      break;
-    }
-  }
-
-  const featureTags: string[] = [];
-  const featurePatterns: Array<[string, string]> = [
-    ["cat ears", "cat_ears"],
-    ["fox ears", "fox_ears"],
-    ["animal ears", "animal_ears"],
-    ["pointy ears", "pointy_ears"],
-    ["elf ears", "pointy_ears"],
-    ["horns", "horns"],
-    ["cat tail", "cat_tail"],
-    ["tail", "tail"],
-    ["wings", "wings"],
-    ["fangs", "fangs"],
-    ["fang", "fangs"],
-    ["glasses", "glasses"],
-    ["freckles", "freckles"],
-    ["pale skin", "pale_skin"],
-    ["tan", "tan"],
-    ["dark skin", "dark_skin"],
-    ["beauty mark", "beauty_mark"],
-    ["scar", "scar"],
-  ];
-  for (const [pattern, tag] of featurePatterns) {
-    if (new RegExp(`\\b${pattern}\\b`, "i").test(text) && !featureTags.includes(tag)) {
-      featureTags.push(tag);
-    }
-  }
-
-  const buildTags: string[] = [];
-  const buildPatterns: Array<[string, string]> = [
-    ["slender", "slender"],
-    ["petite", "petite"],
-    ["curvy", "curvy"],
-    ["athletic", "athletic"],
-    ["tall", isMale ? "tall_male" : "tall_female"],
-    ["large breasts", "large_breasts"],
-    ["medium breasts", "medium_breasts"],
-    ["flat chest", "flat_chest"],
-  ];
-  for (const [pattern, tag] of buildPatterns) {
-    if (new RegExp(`\\b${pattern}\\b`, "i").test(text) && !buildTags.includes(tag)) {
-      buildTags.push(tag);
-    }
-  }
-
-  const clothingTags: string[] = [];
-  const clothingPatterns: Array<[string, string]> = [
-    ["black jacket", "black_jacket"],
-    ["jacket", "jacket"],
-    ["coat", "coat"],
-    ["trench coat", "trench_coat"],
-    ["white shirt", "white_shirt"],
-    ["collared shirt", "collared_shirt"],
-    ["shirt", "shirt"],
-    ["suit", "suit"],
-    ["dress", "dress"],
-    ["black dress", "black_dress"],
-    ["white dress", "white_dress"],
-    ["skirt", "skirt"],
-    ["pleated skirt", "pleated_skirt"],
-    ["thighhighs", "thighhighs"],
-    ["boots", "boots"],
-    ["gloves", "gloves"],
-    ["uniform", "uniform"],
-    ["armor", "armor"],
-    ["hoodie", "hoodie"],
-    ["sweater", "sweater"],
-    ["ribbon", "ribbon"],
-    ["tie", "tie"],
-    ["choker", "choker"],
-  ];
-  for (const [pattern, tag] of clothingPatterns) {
-    if (new RegExp(`\\b${pattern}\\b`, "i").test(text) && !clothingTags.includes(tag)) {
-      clothingTags.push(tag);
-      if (clothingTags.length >= 4) break;
-    }
-  }
-
-  let expressionTag = "slight_smile";
-  if (/\b(angry|glare|furious|wrath)\b/i.test(text)) expressionTag = "glare, serious";
-  else if (/\b(smirk|teasing|playful|cunning)\b/i.test(text)) expressionTag = "smirk";
-  else if (/\b(cold|stoic|calm|serious|reserved)\b/i.test(text)) expressionTag = "neutral_expression";
-  else if (/\b(shy|timid|blush|embarrassed)\b/i.test(text)) expressionTag = "blush, shy";
-
-  return {
-    genderTag,
-    ageTag,
-    ageLabel,
-    ageProse,
-    hairTags,
-    eyeTags,
-    featureTags,
-    buildTags,
-    clothingTags,
-    expressionTag,
-  };
-}
 
 /**
  * Passes the whole card except example messages, greetings, and post history to the AI.
@@ -366,40 +90,22 @@ export async function extractVisualIdentityWithLLM(
   card: Partial<RoleplayCharacter>,
   provider?: ProviderConfig
 ): Promise<VisualIdentity> {
-  const charName = card.name || "Character";
-  const desc = card.description || "";
-  const deterministic = extractDeterministicTags(desc, charName);
-
-  const fallbackGenderNoun = deterministic.genderTag === "1boy" ? "young man" : deterministic.genderTag === "1girl" ? "young woman" : "character";
-  const fallbackAgeDesc = deterministic.ageLabel || deterministic.ageTag?.replace(/_/g, " ") || fallbackGenderNoun;
-  const fallbackHairStr = deterministic.hairTags.map((t) => t.replace(/_/g, " ")).join(", ");
-  const fallbackEyesStr = deterministic.eyeTags.map((t) => t.replace(/_/g, " ")).join(", ");
-  const fallbackBuildStr = deterministic.buildTags.map((t) => t.replace(/_/g, " ")).join(", ");
-  const fallbackClothStr = deterministic.clothingTags.map((t) => t.replace(/_/g, " ")).join(", ");
-  const fallbackNL = `A ${fallbackAgeDesc}${fallbackHairStr ? ` with ${fallbackHairStr} hair` : ""}${fallbackEyesStr ? ` and ${fallbackEyesStr} eyes` : ""}.${fallbackBuildStr ? ` Slender or ${fallbackBuildStr} physique.` : ""}${fallbackClothStr ? ` Dressed in ${fallbackClothStr}.` : ""}`.trim();
-
-  const fallbackIdentity: VisualIdentity = {
-    gender: deterministic.genderTag || "1girl",
-    age: deterministic.ageLabel || (deterministic.ageTag ? deterministic.ageTag.replace(/_/g, " ") : "Adult"),
-    hair: deterministic.hairTags.join(", "),
-    eyes: deterministic.eyeTags.join(", "),
-    features: deterministic.featureTags.join(", "),
-    build: deterministic.buildTags.join(", "),
-    clothing: deterministic.clothingTags.join(", "),
-    tags: [
-      deterministic.genderTag,
-      deterministic.ageTag,
-      ...deterministic.hairTags,
-      ...deterministic.eyeTags,
-      ...deterministic.featureTags,
-      ...deterministic.buildTags,
-      ...deterministic.clothingTags,
-    ].filter(Boolean),
-    natural_language: fallbackNL,
+  // Fully model-driven: no hardcoded tag tables. When the LLM is unavailable
+  // or fails, we return an empty identity rather than inventing tags.
+  const emptyIdentity: VisualIdentity = {
+    gender: "",
+    age: "",
+    hair: "",
+    eyes: "",
+    features: "",
+    build: "",
+    clothing: "",
+    tags: [],
+    natural_language: "",
   };
 
   if (!provider) {
-    return fallbackIdentity;
+    return emptyIdentity;
   }
 
   try {
@@ -463,22 +169,22 @@ CRITICAL EXTRACTION RULES:
         : [];
 
       const result: VisualIdentity = {
-        gender: typeof raw.gender === "string" && raw.gender.trim() ? raw.gender.trim() : fallbackIdentity.gender,
-        age: typeof raw.age === "string" && raw.age.trim() ? raw.age.trim() : fallbackIdentity.age,
-        hair: typeof raw.hair === "string" && raw.hair.trim() ? raw.hair.trim() : fallbackIdentity.hair,
-        eyes: typeof raw.eyes === "string" && raw.eyes.trim() ? raw.eyes.trim() : fallbackIdentity.eyes,
-        features: typeof raw.features === "string" && raw.features.trim() ? raw.features.trim() : fallbackIdentity.features,
-        build: typeof raw.build === "string" && raw.build.trim() ? raw.build.trim() : fallbackIdentity.build,
-        clothing: typeof raw.clothing === "string" && raw.clothing.trim() ? raw.clothing.trim() : fallbackIdentity.clothing,
-        tags: rawTags.length > 0 ? rawTags : fallbackIdentity.tags,
-        natural_language: typeof raw.natural_language === "string" && raw.natural_language.trim() ? raw.natural_language.trim() : fallbackIdentity.natural_language,
+        gender: typeof raw.gender === "string" && raw.gender.trim() ? raw.gender.trim() : emptyIdentity.gender,
+        age: typeof raw.age === "string" && raw.age.trim() ? raw.age.trim() : emptyIdentity.age,
+        hair: typeof raw.hair === "string" && raw.hair.trim() ? raw.hair.trim() : emptyIdentity.hair,
+        eyes: typeof raw.eyes === "string" && raw.eyes.trim() ? raw.eyes.trim() : emptyIdentity.eyes,
+        features: typeof raw.features === "string" && raw.features.trim() ? raw.features.trim() : emptyIdentity.features,
+        build: typeof raw.build === "string" && raw.build.trim() ? raw.build.trim() : emptyIdentity.build,
+        clothing: typeof raw.clothing === "string" && raw.clothing.trim() ? raw.clothing.trim() : emptyIdentity.clothing,
+        tags: rawTags.length > 0 ? rawTags : emptyIdentity.tags,
+        natural_language: typeof raw.natural_language === "string" && raw.natural_language.trim() ? raw.natural_language.trim() : emptyIdentity.natural_language,
       };
       return result;
     }
-    return fallbackIdentity;
+    return emptyIdentity;
   } catch (err: any) {
-    console.warn("LLM visual identity extraction error, falling back to deterministic tags:", err?.message || err);
-    return fallbackIdentity;
+    console.warn("LLM visual identity extraction failed (model-driven, no hardcoded fallback):", err?.message || err);
+    return emptyIdentity;
   }
 }
 
@@ -548,29 +254,22 @@ ${extVisual.age ? `- Apparent Age & Life Stage: ${extVisual.age} (CRITICAL: Pres
 ${extVisual.natural_language ? `- Canonical Natural Language Visual Description: ${extVisual.natural_language}` : ""}
 `;
   } else {
-    // Extract deterministic visual tags as the locked character identity anchor
-    const visualTags = extractDeterministicTags(request.character.description || "", charName);
-    lockedIdentityTags = [
-      visualTags.genderTag,
-      visualTags.ageTag,
-      ...visualTags.hairTags,
-      ...visualTags.eyeTags,
-      ...visualTags.featureTags,
-      ...visualTags.buildTags,
-      ...visualTags.clothingTags,
-    ].filter(Boolean);
+    // Fully model-driven identity anchor: derive the visual identity via the LLM
+    // extractor instead of any hardcoded tag tables.
+    const llmIdentity = await extractVisualIdentityWithLLM(request.character, request.provider);
+    lockedIdentityTags = Array.isArray(llmIdentity.tags) ? llmIdentity.tags.filter(Boolean) : [];
 
     lockedIdentityBlock = `
 CORE CHARACTER VISUAL IDENTITY (MANDATORY CONSISTENCY ANCHOR — MUST BE PRESERVED ACROSS ALL IMAGES):
-- Gender / Subject: ${visualTags.genderTag}, solo
-${visualTags.ageLabel ? `- Apparent Age & Life Stage: ${visualTags.ageLabel} (CRITICAL: Do NOT alter or de-age!)` : ""}
-- Hair (Color & Style): ${visualTags.hairTags.map((t) => t.replace(/_/g, " ")).join(", ") || "as described in physical form"}
-- Eyes (Color): ${visualTags.eyeTags.map((t) => t.replace(/_/g, " ")).join(", ") || "as described"}
-- Body Build / Shape: ${visualTags.buildTags.map((t) => t.replace(/_/g, " ")).join(", ") || "as described"}
-- Distinctive Traits: ${visualTags.featureTags.map((t) => t.replace(/_/g, " ")).join(", ") || "none specified"}
-- Signature Wardrobe / Palette: ${visualTags.clothingTags.map((t) => t.replace(/_/g, " ")).join(", ") || "as described"}
+- Gender / Subject: ${llmIdentity.gender || "solo"}
+${llmIdentity.age ? `- Apparent Age & Life Stage: ${llmIdentity.age} (CRITICAL: Do NOT alter or de-age!)` : ""}
+- Hair (Color & Style): ${llmIdentity.hair || "as described in physical form"}
+- Eyes (Color): ${llmIdentity.eyes || "as described"}
+- Body Build / Shape: ${llmIdentity.build || "as described"}
+- Distinctive Traits: ${llmIdentity.features || "none specified"}
+- Signature Wardrobe / Palette: ${llmIdentity.clothing || "as described"}
 - Canonical Identity Tags: ${lockedIdentityTags.join(", ")}
-- Canonical Natural Language Appearance: A ${visualTags.ageLabel || (visualTags.genderTag === "1boy" ? "young man" : "young woman")}${visualTags.hairTags.length ? ` with ${visualTags.hairTags.map((t) => t.replace(/_/g, " ")).join(", ")} hair` : ""}${visualTags.eyeTags.length ? ` and ${visualTags.eyeTags.map((t) => t.replace(/_/g, " ")).join(", ")} eyes` : ""}.${visualTags.clothingTags.length ? ` Dressed in ${visualTags.clothingTags.map((t) => t.replace(/_/g, " ")).join(", ")}.` : ""}
+${llmIdentity.natural_language ? `- Canonical Natural Language Appearance: ${llmIdentity.natural_language}` : ""}
 `;
   }
 
@@ -760,7 +459,6 @@ function fallbackPrompt(
 ): string {
   const isNsfw = !!request.nsfw;
   const name = request.character.name || "Character";
-  const desc = request.character.description || "";
   const extVisual = (request.character.extensions?.visual_identity || (request.character as any).data?.extensions?.visual_identity) as Partial<VisualIdentity> | undefined;
 
   const visual = (extVisual && (extVisual.tags?.length || extVisual.hair))
@@ -776,7 +474,20 @@ function fallbackPrompt(
         clothingTags: extVisual.clothing ? extVisual.clothing.split(",").map((t) => t.trim()).filter(Boolean) : [],
         expressionTag: "slight_smile",
       }
-    : extractDeterministicTags(desc, name);
+    : {
+        // No locked identity and no hardcoded tables (fully model-driven):
+        // use neutral placeholders rather than inventing tags.
+        genderTag: extVisual?.gender || "1girl",
+        ageTag: extVisual?.age || "",
+        ageLabel: extVisual?.age || "",
+        ageProse: extVisual?.age || "",
+        hairTags: extVisual?.hair ? extVisual.hair.split(",").map((t) => t.trim()).filter(Boolean) : [],
+        eyeTags: extVisual?.eyes ? extVisual.eyes.split(",").map((t) => t.trim()).filter(Boolean) : [],
+        featureTags: extVisual?.features ? extVisual.features.split(",").map((t) => t.trim()).filter(Boolean) : [],
+        buildTags: extVisual?.build ? extVisual.build.split(",").map((t) => t.trim()).filter(Boolean) : [],
+        clothingTags: extVisual?.clothing ? extVisual.clothing.split(",").map((t) => t.trim()).filter(Boolean) : [],
+        expressionTag: "slight_smile",
+      };
 
   const ratingTag = request.nsfw ? "rating_explicit" : "rating_safe";
   const greetingSnippet = (request.character.first_mes || request.character.scenario || "opening scene")
