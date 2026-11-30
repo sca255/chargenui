@@ -1,7 +1,9 @@
 import * as fs from "node:fs";
 import * as net from "node:net";
+import * as os from "node:os";
+import * as path from "node:path";
 
-export const COMFYCLIENT_SOCKET = process.env.COMFYCLIENT_SOCKET || "/tmp/comfyclient.sock";
+export const COMFYCLIENT_SOCKET = process.env.COMFYCLIENT_SOCKET || path.join(os.tmpdir(), "comfyclient.sock");
 
 /** Executes a JSON-RPC 2.0 call over the ComfyClient Unix domain socket. */
 export function sendComfyClientRPC(method: string, params: Record<string, any> = {}, timeoutMs = 8000): Promise<any> {

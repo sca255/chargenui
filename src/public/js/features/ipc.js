@@ -321,8 +321,37 @@ export function handleIpcMessage(msg) {
       }
 
       showIpcToast("✓ Chat background attached!", "success");
+    } else if (imageType === "gallery" || imageType === "character_gallery") {
+      if (!state.character.data) state.character.data = {};
+      if (!state.character.data.extensions) state.character.data.extensions = {};
+      if (!state.character.extensions) state.character.extensions = {};
+      if (!Array.isArray(state.character.extensions.gallery)) state.character.extensions.gallery = [];
+      if (!Array.isArray(state.character.data.extensions.gallery)) state.character.data.extensions.gallery = state.character.extensions.gallery;
+
+      const galNum = state.character.extensions.gallery.length + 1;
+      const assetName = payload.filename || `gallery_image-${galNum}`;
+      const alreadyExists = state.character.extensions.gallery.some(
+        (g) => g.dataUrl === imageDataUrl || (payload.filename && g.filename === payload.filename)
+      );
+
+      if (!alreadyExists) {
+        state.character.extensions.gallery.push({
+          id: `gal_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          name: assetName,
+          filename: payload.filename || "",
+          dataUrl: imageDataUrl,
+          type: "scene",
+          seed: payload.seed,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      showIpcToast(`✓ Added ${payload.filename || assetName} to character gallery!`, "success");
     }
     syncStateToUI();
+    if (typeof renderGallery === "function") {
+      try { renderGallery(); } catch (e) {}
+    }
     if (typeof refreshImageQueue === "function") {
       refreshImageQueue();
     }

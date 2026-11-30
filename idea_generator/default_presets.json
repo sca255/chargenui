@@ -26,14 +26,6 @@
       "medium": "EMOTIONAL & DRAMATIC STAKES: Moderate (Structured tension, firm personal boundaries, palpable friction, and meaningful emotional stakes).",
       "heavy": "EMOTIONAL & DRAMATIC STAKES: High Stakes / High Conflict (High emotional volatility, fierce interpersonal clashes, high-stakes dilemmas, and deep emotional vulnerability)."
     },
-    "correction_tier_guidance": {
-      "off": "",
-      "any:ai": "",
-      "mild": "POWER DYNAMIC & DISCIPLINE: Mild / Playful (Affectionate over-the-knee accountability, gentle teasing discipline, cooling-off reassurance, light boundaries).",
-      "correction": "POWER DYNAMIC & DISCIPLINE: Structured Correction / Domestic Discipline (Firm household rules, mandatory check-ins, restorative reflection, clear boundaries).",
-      "medium": "POWER DYNAMIC & DISCIPLINE: Structured Correction / Domestic Discipline (Firm household rules, mandatory check-ins, restorative reflection, clear boundaries).",
-      "heavy": "POWER DYNAMIC & DISCIPLINE: Strict / Heavy Discipline (Intense power exchange, contractual auditing, rigorous supervision, deep surrender and control)."
-    },
     "bot_mode_guidance": {
       "single": "",
       "multi_character": "BOT MODE: MULTI-CHARACTER CAST / ENSEMBLE (Multiple Characters in One Card)\n(CRITICAL MANDATE: This card concept represents a MULTI-CHARACTER CAST, squad, duo, trio, household, coven, or rival faction interacting together and with {{user}}.\n- \"name\": Collective cast/duo title or primary companion names (e.g. \"Caelum & Vesper\", \"The Iron Lotus Coven\", \"The Blackwood Sisters\").\n- \"title\": Group role / dynamic (e.g. \"Rival Inquisitor Duo & Involuntary Partners\", \"The Three Graces of the Court\").\n- \"archetype\": Cast / Ensemble dynamic with distinct identities, contrasting personalities, visible tells, and interpersonal friction between members.\n- \"central_contradiction\": Core interpersonal tension, conflicting loyalties, ideological split, or rivalry between the cast members.\n- \"reaction_gradient\":\n  * wont: Collective group taboos or lines that no member crosses.\n  * craves: Mutual or competing desires driving the cast members against each other or towards {{user}}.\n  * neutral: Everyday operational chores, routine travel, mundane details.\n  * will: How the members behave when {{user}} gains their trust or takes control.\n  * trust_gate: Observable shift when their united front wavers or individual loyalties pivot.\n- \"vocal_idiolect\": Distinct vocal cadences, contrasting speaking registers, and dialogue styles for each primary member (e.g. Member A is clipped and profane; Member B is calm, mocking, and formal). Double quotes for speech.\n- \"premise\": Full 2-3 paragraph premise establishing the group's internal dynamic, how the members interact with and argue with each other, their collective stance toward {{user}}, and an active group confrontation hook.)",

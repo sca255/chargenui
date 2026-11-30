@@ -114,6 +114,7 @@ MANDATORY RULES:
 - Use {{user}} for any reference to the player.
 - FORMAT ADHERENCE:
   * If format guidance specifies Tagged Bundle ([CORE], [ARC], [FORM], [TENSIONS], [INTENT], [NEGATIVE SPACE]), output the bracket-tagged sections cleanly with their labeled lines.
+  * In the [FORM] section, if an exact age or life stage is provided in Physical Form (e.g. 19 years old), you MUST explicitly include it in the tier/specs line (e.g. "tier: human · 19 years old · ..."). Never omit explicit age or physical specifications.
   * If format guidance specifies Boostyle or W++, output valid, expanded bracket pseudocode.
 - EXCLUDE REACTION GRADIENT: STRICTLY NEVER output a [GRADIENT] section or literal WON'T / NEUTRAL / WILL / CRAVES / TRUST GATE bullets in the description. The reaction gradient belongs strictly in the internal authoring spine for the AI's generation context, NEVER in the final character card description.
 - STRICT ANTI-PURPLE-PROSE: Actively resist predictable AI melodrama and purple-prose cliches. NEVER use phrases like "functions as a high-performance engine of...", "using [X] as a fortress to guard a heart", "a testament to...", "delicate balance", "mask of indifference", or capitalized melodramatic labels like "the Broken Promise". Ground every detail in observable, physical, and behavioral facts.

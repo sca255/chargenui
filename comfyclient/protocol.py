@@ -21,6 +21,8 @@ BUILTIN_METHODS = {
     "image:attach",
     "clear_gallery",
     "delete_gallery_image",
+    "send_gallery_image",
+    "send_to_character_gallery",
 }
 
 # Standard JSON-RPC 2.0 error codes

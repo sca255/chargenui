@@ -212,12 +212,12 @@ export async function attachImageToQueueItem(
       let targetId = item.characterId;
       let cardRecord = targetId ? await getSavedCard(targetId) : null;
 
-      // Fallback: search by characterName in saved library if targetId wasn't found or missing
+      // Fallback: only search by characterName in saved library if targetId wasn't found AND there is a unique matching card
       if (!cardRecord && item.characterName) {
         const savedCards = await listSavedCards();
-        const match = savedCards.find((c) => c.name.trim().toLowerCase() === item.characterName.trim().toLowerCase());
-        if (match) {
-          targetId = match.id;
+        const matches = savedCards.filter((c) => c.name.trim().toLowerCase() === item.characterName.trim().toLowerCase());
+        if (matches.length === 1) {
+          targetId = matches[0].id;
           cardRecord = await getSavedCard(targetId);
         }
       }

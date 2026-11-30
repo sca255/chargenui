@@ -37,8 +37,73 @@ ApplicationWindow {
     // Dramatic Stakes Dial: "off", "any", "mild", "medium", "heavy"
     property string selectedIntensity: "off"
 
-    // Power Dynamic & Correction Dial (with Off switch): "off", "any:r", "any:ai", "mild", "correction", "heavy"
+    // Power Dynamic & Correction Dial / Trait System (Supports active trait lists and legacy tiers)
     property string selectedCorrectionTier: "off"
+    property var selectedTraits: []
+
+    function isTraitSelected(tid) {
+        if (!root.selectedTraits || !Array.isArray(root.selectedTraits)) return false;
+        return root.selectedTraits.indexOf(tid) !== -1;
+    }
+
+    function toggleTrait(tid) {
+        if (typeof backend !== "undefined" && backend) {
+            try {
+                var raw = backend.toggleTraitSelection(JSON.stringify(root.selectedTraits), tid);
+                var updated = JSON.parse(raw);
+                root.selectedTraits = updated;
+                root.selectedCorrectionTier = updated.length > 0 ? JSON.stringify(updated) : "off";
+                if (typeof traitPickerModal !== "undefined" && traitPickerModal) {
+                    traitPickerModal.activeTraitIds = updated;
+                }
+            } catch(e) {
+                console.error("toggleTrait error: " + e);
+            }
+        }
+    }
+
+    function clearTraits() {
+        root.selectedTraits = [];
+        root.selectedCorrectionTier = "off";
+        if (typeof traitPickerModal !== "undefined" && traitPickerModal) {
+            traitPickerModal.activeTraitIds = [];
+        }
+    }
+
+    function getTraitName(tid) {
+        var names = {
+            "mild_otk_spanking": "🌸 Mild OTK",
+            "formal_domestic_discipline": "⚖️ Household Rules",
+            "corner_reflection_timer": "⏳ Corner Time",
+            "strict_heavy_discipline": "🔥 Strict Discipline",
+            "maintenance_spankings": "👑 Restorative Lap",
+            "shibari_jute_rope": "⛓️ Shibari Rope",
+            "leather_furniture_cuffs": "🛏️ Leather Cuffs",
+            "spreader_bar_restraints": "⚓ Spreader Bar",
+            "wooden_stocks_pillory": "🏛️ Wooden Stocks",
+            "predicament_bondage": "⚖️ Predicament",
+            "sensory_deprivation_blindfold": "👁️‍🗨️ Blindfold",
+            "sensory_overstimulation": "🦚 Sensory Tease",
+            "locked_steel_collaring": "🔒 Locked Collar",
+            "chamber_protocol_kneeling": "🧎 Kneeling Protocol",
+            "service_maid_submission": "🧹 Service Protocol",
+            "pet_play_leash": "🐾 Pet Play Leash",
+            "chastity_locked_keyholding": "🗝️ Chastity Device",
+            "edge_play_denial": "🌊 Edge Play",
+            "leather_suede_flogger": "💥 Suede Flogger",
+            "equestrian_riding_crop": "🏇 Riding Crop",
+            "hardwood_paddle_impact": "🪵 Hardwood Paddle",
+            "cheeky_brat_tamer": "🔥 Cheeky Brat",
+            "proud_aristocrat_broken": "🏰 Noble Pride Broken",
+            "tsundere_rebel_obedience": "⚡ Tsundere Melt",
+            "total_eager_surrender": "✨ Eager Surrender",
+            "cozy_blanket_burrito": "🛋️ Blanket Burrito",
+            "bath_grooming_ritual": "🛁 Warm Bath",
+            "lavish_praise_affirmation": "💖 Lavish Praise",
+            "enforced_rest_guard": "🛡️ Enforced Rest"
+        };
+        return names[tid] || tid;
+    }
 
     // Historical Era & Timeline: "off", "timeless_fantasy", or historical era IDs
     property string selectedEra: "off"
@@ -655,8 +720,11 @@ ApplicationWindow {
         return "#818cf8";
     }
 
-    // Helper for power dynamic & correction tier
+    // Helper for power dynamic & correction tier / trait system
     function correctionTitle(val) {
+        if (root.selectedTraits && root.selectedTraits.length > 0) {
+            return "⚡ " + root.selectedTraits.length + " Trait" + (root.selectedTraits.length > 1 ? "s" : "") + " Active";
+        }
         if (val === "any:r" || val === "any_r") return "🎲 Any: Random (1 of 3)";
         if (val === "any:ai" || val === "any_ai") return "✨ Any: AI Choice (No Prompt)";
         if (val === "mild") return "🌸 Mild";
@@ -666,6 +734,9 @@ ApplicationWindow {
     }
 
     function correctionColor(val) {
+        if (root.selectedTraits && root.selectedTraits.length > 0) {
+            return "#c084fc";
+        }
         if (val === "any:r" || val === "any_r") return "#38bdf8";
         if (val === "any:ai" || val === "any_ai") return "#a78bfa";
         if (val === "mild") return "#f472b6";
@@ -1215,169 +1286,174 @@ ApplicationWindow {
                         }
 
                         // ==========================================
-                        // FEATURE 2A: POWER DYNAMIC & CORRECTION DIAL (WITH OFF SWITCH)
+                        // FEATURE 2A: DYNAMIC & CORRECTION TRAITS SYSTEM
                         // ==========================================
                         ColumnLayout {
                             Layout.fillWidth: true
                             spacing: 6
 
+                            // Header Row
                             RowLayout {
                                 Layout.fillWidth: true
                                 Text {
-                                    text: "⚡ DYNAMIC & CORRECTION DIAL"
+                                    text: "⚡ DYNAMIC & CORRECTION TRAITS"
                                     font.bold: true
                                     font.pixelSize: 11
-                                    color: root.correctionColor(root.selectedCorrectionTier)
+                                    color: root.selectedTraits.length > 0 ? "#c084fc" : "#94a3b8"
                                 }
                                 Item { Layout.fillWidth: true }
+
+                                // Status Badge
                                 Text {
-                                    text: root.correctionTitle(root.selectedCorrectionTier)
-                                    font.pixelSize: 10
+                                    text: root.selectedTraits.length > 0 ? (root.selectedTraits.length + " Active") : "🚫 Off"
                                     font.bold: true
-                                    color: root.correctionColor(root.selectedCorrectionTier)
-                                }
-                            }
-
-                            // Row 1: Mode & Any Selectors
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 4
-
-                                // Option 1: Off Switch
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 30
-                                    radius: 6
-                                    color: root.selectedCorrectionTier === "off" ? "#334155" : "#0f172a"
-                                    border.color: root.selectedCorrectionTier === "off" ? "#94a3b8" : "#1e293b"
-                                    border.width: root.selectedCorrectionTier === "off" ? 2 : 1
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "🚫 Off"
-                                        font.bold: root.selectedCorrectionTier === "off"
-                                        font.pixelSize: 10
-                                        color: root.selectedCorrectionTier === "off" ? "#ffffff" : "#64748b"
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.selectedCorrectionTier = "off"
-                                    }
+                                    font.pixelSize: 10
+                                    color: root.selectedTraits.length > 0 ? "#34d399" : "#64748b"
                                 }
 
-                                // Option 2: Any:R (Random 1 of 3)
+                                // Quick Clear All / Off button
                                 Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 30
-                                    radius: 6
-                                    color: (root.selectedCorrectionTier === "any:r" || root.selectedCorrectionTier === "any_r") ? "#0369a1" : "#082f49"
-                                    border.color: (root.selectedCorrectionTier === "any:r" || root.selectedCorrectionTier === "any_r") ? "#38bdf8" : "#0c4a6e"
-                                    border.width: (root.selectedCorrectionTier === "any:r" || root.selectedCorrectionTier === "any_r") ? 2 : 1
+                                    visible: root.selectedTraits.length > 0
+                                    width: 38
+                                    height: 18
+                                    radius: 4
+                                    color: clearTraitsAreaStudio.containsMouse ? "#ef4444" : "#334155"
                                     Text {
                                         anchors.centerIn: parent
-                                        text: "🎲 Any:R"
-                                        font.bold: (root.selectedCorrectionTier === "any:r" || root.selectedCorrectionTier === "any_r")
-                                        font.pixelSize: 10
-                                        color: (root.selectedCorrectionTier === "any:r" || root.selectedCorrectionTier === "any_r") ? "#ffffff" : "#7dd3fc"
+                                        text: "Off"
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: "#ffffff"
                                     }
                                     MouseArea {
+                                        id: clearTraitsAreaStudio
                                         anchors.fill: parent
+                                        hoverEnabled: true
                                         cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.selectedCorrectionTier = "any:r"
-                                    }
-                                }
-
-                                // Option 3: Any:AI (AI Choice / No Prompt)
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 30
-                                    radius: 6
-                                    color: (root.selectedCorrectionTier === "any:ai" || root.selectedCorrectionTier === "any_ai") ? "#4c1d95" : "#2e1065"
-                                    border.color: (root.selectedCorrectionTier === "any:ai" || root.selectedCorrectionTier === "any_ai") ? "#a78bfa" : "#3b0764"
-                                    border.width: (root.selectedCorrectionTier === "any:ai" || root.selectedCorrectionTier === "any_ai") ? 2 : 1
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "✨ Any:AI"
-                                        font.bold: (root.selectedCorrectionTier === "any:ai" || root.selectedCorrectionTier === "any_ai")
-                                        font.pixelSize: 10
-                                        color: (root.selectedCorrectionTier === "any:ai" || root.selectedCorrectionTier === "any_ai") ? "#ffffff" : "#d8b4fe"
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.selectedCorrectionTier = "any:ai"
+                                        onClicked: root.clearTraits()
                                     }
                                 }
                             }
 
-                            // Row 2: Explicit Tiers
+                            // Primary Search & Browse Trigger Button (opens TraitPickerModal)
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 32
+                                radius: 6
+                                color: browseTraitsMouseStudio.containsMouse ? "#1e293b" : "#090d16"
+                                border.color: root.selectedTraits.length > 0 ? "#a855f7" : "#38bdf8"
+                                border.width: 1
+
+                                RowLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    Text {
+                                        text: "🔍"
+                                        font.pixelSize: 11
+                                    }
+                                    Text {
+                                        text: root.selectedTraits.length === 0 ? "Browse & Search Traits (BDSM, Correction, Brat)..." : ("Browse / Change Traits (" + root.selectedTraits.length + " Active)")
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: root.selectedTraits.length > 0 ? "#c084fc" : "#38bdf8"
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: browseTraitsMouseStudio
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        traitPickerModal.activeTraitIds = root.selectedTraits;
+                                        traitPickerModal.openModal("All", "");
+                                    }
+                                }
+                            }
+
+                            // Active Traits Chips Flow
+                            Flow {
+                                visible: root.selectedTraits.length > 0
+                                Layout.fillWidth: true
+                                spacing: 4
+
+                                Repeater {
+                                    model: root.selectedTraits
+
+                                    Rectangle {
+                                        height: 22
+                                        radius: 11
+                                        color: "#581c87"
+                                        border.color: "#c084fc"
+                                        border.width: 1
+                                        width: chipTextRowStudio.width + 12
+
+                                        RowLayout {
+                                            id: chipTextRowStudio
+                                            anchors.centerIn: parent
+                                            spacing: 4
+
+                                            Text {
+                                                text: root.getTraitName(modelData)
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                                color: "#ffffff"
+                                            }
+
+                                            Text {
+                                                text: "✕"
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                                color: "#fca5a5"
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: root.toggleTrait(modelData)
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
+                            // Quick-Pill Fast Toggles (1-click popular traits with mutual exclusion)
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 4
 
-                                // Option 4: Mild
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 30
-                                    radius: 6
-                                    color: root.selectedCorrectionTier === "mild" ? "#831843" : "#2a0826"
-                                    border.color: root.selectedCorrectionTier === "mild" ? "#f472b6" : "#4c0519"
-                                    border.width: root.selectedCorrectionTier === "mild" ? 2 : 1
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "🌸 Mild"
-                                        font.bold: root.selectedCorrectionTier === "mild"
-                                        font.pixelSize: 10
-                                        color: root.selectedCorrectionTier === "mild" ? "#ffffff" : "#fbcfe8"
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.selectedCorrectionTier = "mild"
-                                    }
-                                }
+                                Repeater {
+                                    model: [
+                                        { id: "mild_otk_spanking", label: "🌸 Mild OTK" },
+                                        { id: "formal_domestic_discipline", label: "⚖️ Household" },
+                                        { id: "strict_heavy_discipline", label: "🔥 Strict" },
+                                        { id: "shibari_jute_rope", label: "⛓️ Shibari" },
+                                        { id: "locked_steel_collaring", label: "🔒 Collar" }
+                                    ]
 
-                                // Option 5: Correction
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 30
-                                    radius: 6
-                                    color: (root.selectedCorrectionTier === "correction" || root.selectedCorrectionTier === "medium") ? "#581c87" : "#1c0b38"
-                                    border.color: (root.selectedCorrectionTier === "correction" || root.selectedCorrectionTier === "medium") ? "#c084fc" : "#4c1d95"
-                                    border.width: (root.selectedCorrectionTier === "correction" || root.selectedCorrectionTier === "medium") ? 2 : 1
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "⚖️ Correction"
-                                        font.bold: (root.selectedCorrectionTier === "correction" || root.selectedCorrectionTier === "medium")
-                                        font.pixelSize: 10
-                                        color: (root.selectedCorrectionTier === "correction" || root.selectedCorrectionTier === "medium") ? "#ffffff" : "#e9d5ff"
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.selectedCorrectionTier = "correction"
-                                    }
-                                }
+                                    Rectangle {
+                                        Layout.fillWidth: true
+                                        height: 26
+                                        radius: 5
+                                        color: root.isTraitSelected(modelData.id) ? "#4c1d95" : "#1e293b"
+                                        border.color: root.isTraitSelected(modelData.id) ? "#a855f7" : "#334155"
+                                        border.width: root.isTraitSelected(modelData.id) ? 2 : 1
 
-                                // Option 6: Heavy
-                                Rectangle {
-                                    Layout.fillWidth: true
-                                    height: 30
-                                    radius: 6
-                                    color: root.selectedCorrectionTier === "heavy" ? "#7f1d1d" : "#300808"
-                                    border.color: root.selectedCorrectionTier === "heavy" ? "#ef4444" : "#991b1b"
-                                    border.width: root.selectedCorrectionTier === "heavy" ? 2 : 1
-                                    Text {
-                                        anchors.centerIn: parent
-                                        text: "🔥 Heavy"
-                                        font.bold: root.selectedCorrectionTier === "heavy"
-                                        font.pixelSize: 10
-                                        color: root.selectedCorrectionTier === "heavy" ? "#ffffff" : "#fca5a5"
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.selectedCorrectionTier = "heavy"
+                                        Text {
+                                            anchors.centerIn: parent
+                                            text: modelData.label
+                                            font.pixelSize: 9
+                                            font.bold: root.isTraitSelected(modelData.id)
+                                            color: root.isTraitSelected(modelData.id) ? "#ffffff" : "#94a3b8"
+                                            elide: Text.ElideRight
+                                        }
+
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: root.toggleTrait(modelData.id)
+                                        }
                                     }
                                 }
                             }
@@ -3383,7 +3459,7 @@ ApplicationWindow {
                                             onClicked: {
                                                 if (root.activeIdea && typeof backend !== "undefined" && backend) {
                                                     root.isGeneratingStoryArc = true;
-                                                    backend.generateStoryArc(JSON.stringify(root.activeIdea), storyHintInput.text.trim(), String(parseInt(minArcsInput.text) || 3));
+                                                    backend.generateStoryArc(JSON.stringify(root.activeIdea), storyHintInput.text.trim(), String(parseInt(minArcsInput.text) || 3), JSON.stringify(root.selectedTraits));
                                                 }
                                             }
                                         }
@@ -4142,141 +4218,172 @@ ApplicationWindow {
                             }
                         }
 
-                        // Power Dynamic & Correction Dial (With Off switch)
+                        // Dynamic & Correction Traits System (Mutual Exclusivity Enforced)
                         ColumnLayout {
                             Layout.fillWidth: true
-                            spacing: 4
+                            spacing: 6
 
+                            // Header Row
                             RowLayout {
                                 Layout.fillWidth: true
                                 Text {
-                                    text: "⚡ Dynamic & Correction Dial"
+                                    text: "⚡ Dynamic & Correction Traits"
                                     font.pixelSize: 11
                                     font.bold: true
-                                    color: root.correctionColor(root.selectedCorrectionTier)
+                                    color: root.selectedTraits.length > 0 ? "#c084fc" : "#94a3b8"
                                 }
                                 Item { Layout.fillWidth: true }
+
+                                // Status Badge
                                 Text {
-                                    text: root.correctionTitle(root.selectedCorrectionTier)
+                                    text: root.selectedTraits.length > 0 ? (root.selectedTraits.length + " Active") : "🚫 Off"
                                     font.bold: true
                                     font.pixelSize: 10
-                                    color: root.correctionColor(root.selectedCorrectionTier)
+                                    color: root.selectedTraits.length > 0 ? "#34d399" : "#64748b"
+                                }
+
+                                // Quick Clear All / Off button
+                                Rectangle {
+                                    visible: root.selectedTraits.length > 0
+                                    width: 38
+                                    height: 18
+                                    radius: 4
+                                    color: clearTraitsAreaNl.containsMouse ? "#ef4444" : "#334155"
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: "Off"
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: "#ffffff"
+                                    }
+                                    MouseArea {
+                                        id: clearTraitsAreaNl
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.clearTraits()
+                                    }
                                 }
                             }
 
-                            // Row 1: Mode & Any Selectors
-                            RowLayout {
+                            // Primary Search & Browse Trigger Button (opens TraitPickerModal)
+                            Rectangle {
+                                Layout.fillWidth: true
+                                height: 32
+                                radius: 6
+                                color: browseTraitsMouseNl.containsMouse ? "#1e293b" : "#090d16"
+                                border.color: root.selectedTraits.length > 0 ? "#a855f7" : "#38bdf8"
+                                border.width: 1
+
+                                RowLayout {
+                                    anchors.centerIn: parent
+                                    spacing: 6
+                                    Text {
+                                        text: "🔍"
+                                        font.pixelSize: 11
+                                    }
+                                    Text {
+                                        text: root.selectedTraits.length === 0 ? "Browse & Search Traits (BDSM, Correction, Brat)..." : ("Browse / Change Traits (" + root.selectedTraits.length + " Active)")
+                                        font.pixelSize: 11
+                                        font.bold: true
+                                        color: root.selectedTraits.length > 0 ? "#c084fc" : "#38bdf8"
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                MouseArea {
+                                    id: browseTraitsMouseNl
+                                    anchors.fill: parent
+                                    hoverEnabled: true
+                                    cursorShape: Qt.PointingHandCursor
+                                    onClicked: {
+                                        traitPickerModal.activeTraitIds = root.selectedTraits;
+                                        traitPickerModal.openModal("All", "");
+                                    }
+                                }
+                            }
+
+                            // Active Traits Chips Flow
+                            Flow {
+                                visible: root.selectedTraits.length > 0
                                 Layout.fillWidth: true
                                 spacing: 4
 
                                 Repeater {
-                                    model: [
-                                        { id: "off", label: "🚫 Off" },
-                                        { id: "any:r", label: "🎲 Any:R" },
-                                        { id: "any:ai", label: "✨ Any:AI" }
-                                    ]
+                                    model: root.selectedTraits
 
                                     Rectangle {
-                                        Layout.fillWidth: true
-                                        height: 28
-                                        radius: 6
-                                        color: {
-                                            var active = (root.selectedCorrectionTier === modelData.id);
-                                            if (active) {
-                                                if (modelData.id === "off") return "#334155";
-                                                if (modelData.id === "any:r") return "#0369a1";
-                                                if (modelData.id === "any:ai") return "#4c1d95";
-                                            }
-                                            if (modelData.id === "off") return "#0f172a";
-                                            if (modelData.id === "any:r") return "#082f49";
-                                            if (modelData.id === "any:ai") return "#2e1065";
-                                            return "#1e293b";
-                                        }
-                                        border.color: {
-                                            var active = (root.selectedCorrectionTier === modelData.id);
-                                            if (active) {
-                                                if (modelData.id === "off") return "#94a3b8";
-                                                if (modelData.id === "any:r") return "#38bdf8";
-                                                if (modelData.id === "any:ai") return "#a78bfa";
-                                            }
-                                            if (modelData.id === "off") return "#1e293b";
-                                            if (modelData.id === "any:r") return "#0c4a6e";
-                                            if (modelData.id === "any:ai") return "#3b0764";
-                                            return "#334155";
-                                        }
-                                        border.width: (root.selectedCorrectionTier === modelData.id) ? 2 : 1
+                                        height: 22
+                                        radius: 11
+                                        color: "#581c87"
+                                        border.color: "#c084fc"
+                                        border.width: 1
+                                        width: chipTextRowNl.width + 12
 
-                                        Text {
+                                        RowLayout {
+                                            id: chipTextRowNl
                                             anchors.centerIn: parent
-                                            text: modelData.label
-                                            font.pixelSize: 10
-                                            font.bold: root.selectedCorrectionTier === modelData.id
-                                            color: {
-                                                if (root.selectedCorrectionTier === modelData.id) return "#ffffff";
-                                                if (modelData.id === "off") return "#64748b";
-                                                if (modelData.id === "any:r") return "#7dd3fc";
-                                                if (modelData.id === "any:ai") return "#d8b4fe";
-                                                return "#94a3b8";
-                                            }
-                                        }
+                                            spacing: 4
 
-                                        MouseArea {
-                                            anchors.fill: parent
-                                            cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.selectedCorrectionTier = modelData.id
+                                            Text {
+                                                text: root.getTraitName(modelData)
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                                color: "#ffffff"
+                                            }
+
+                                            Text {
+                                                text: "✕"
+                                                font.pixelSize: 9
+                                                font.bold: true
+                                                color: "#fca5a5"
+
+                                                MouseArea {
+                                                    anchors.fill: parent
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: root.toggleTrait(modelData)
+                                                }
+                                            }
                                         }
                                     }
                                 }
                             }
 
-                            // Row 2: Specific Tiers
+                            // Quick-Pill Fast Toggles (1-click popular traits with mutual exclusion)
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 4
 
                                 Repeater {
                                     model: [
-                                        { id: "mild", label: "🌸 Mild" },
-                                        { id: "correction", label: "⚖️ Correction" },
-                                        { id: "heavy", label: "🔥 Heavy" }
+                                        { id: "mild_otk_spanking", label: "🌸 Mild OTK" },
+                                        { id: "formal_domestic_discipline", label: "⚖️ Household" },
+                                        { id: "strict_heavy_discipline", label: "🔥 Strict" },
+                                        { id: "shibari_jute_rope", label: "⛓️ Shibari" },
+                                        { id: "locked_steel_collaring", label: "🔒 Collar" }
                                     ]
 
                                     Rectangle {
                                         Layout.fillWidth: true
-                                        height: 28
-                                        radius: 6
-                                        color: {
-                                            var active = (root.selectedCorrectionTier === modelData.id) || (modelData.id === "correction" && root.selectedCorrectionTier === "medium");
-                                            if (active) {
-                                                if (modelData.id === "mild") return "#831843";
-                                                if (modelData.id === "correction") return "#581c87";
-                                                if (modelData.id === "heavy") return "#7f1d1d";
-                                            }
-                                            return "#1e293b";
-                                        }
-                                        border.color: {
-                                            var active = (root.selectedCorrectionTier === modelData.id) || (modelData.id === "correction" && root.selectedCorrectionTier === "medium");
-                                            if (active) {
-                                                if (modelData.id === "mild") return "#f472b6";
-                                                if (modelData.id === "correction") return "#c084fc";
-                                                if (modelData.id === "heavy") return "#ef4444";
-                                            }
-                                            return "#334155";
-                                        }
-                                        border.width: ((root.selectedCorrectionTier === modelData.id) || (modelData.id === "correction" && root.selectedCorrectionTier === "medium")) ? 2 : 1
+                                        height: 26
+                                        radius: 5
+                                        color: root.isTraitSelected(modelData.id) ? "#4c1d95" : "#1e293b"
+                                        border.color: root.isTraitSelected(modelData.id) ? "#a855f7" : "#334155"
+                                        border.width: root.isTraitSelected(modelData.id) ? 2 : 1
 
                                         Text {
                                             anchors.centerIn: parent
                                             text: modelData.label
-                                            font.pixelSize: 10
-                                            font.bold: (root.selectedCorrectionTier === modelData.id) || (modelData.id === "correction" && root.selectedCorrectionTier === "medium")
-                                            color: ((root.selectedCorrectionTier === modelData.id) || (modelData.id === "correction" && root.selectedCorrectionTier === "medium")) ? "#ffffff" : "#94a3b8"
+                                            font.pixelSize: 9
+                                            font.bold: root.isTraitSelected(modelData.id)
+                                            color: root.isTraitSelected(modelData.id) ? "#ffffff" : "#94a3b8"
+                                            elide: Text.ElideRight
                                         }
 
                                         MouseArea {
                                             anchors.fill: parent
                                             cursorShape: Qt.PointingHandCursor
-                                            onClicked: root.selectedCorrectionTier = modelData.id
+                                            onClicked: root.toggleTrait(modelData.id)
                                         }
                                     }
                                 }
@@ -5337,7 +5444,7 @@ ApplicationWindow {
                                         onClicked: {
                                             if (root.naturalIdea && typeof backend !== "undefined" && backend) {
                                                 root.isGeneratingStoryArc = true;
-                                                backend.generateStoryArc(JSON.stringify(root.naturalIdea), storyHintInputNl.text.trim(), String(parseInt(minArcsInputNl.text) || 3));
+                                                backend.generateStoryArc(JSON.stringify(root.naturalIdea), storyHintInputNl.text.trim(), String(parseInt(minArcsInputNl.text) || 3), JSON.stringify(root.selectedTraits));
                                             }
                                         }
                                     }
@@ -9195,6 +9302,17 @@ ApplicationWindow {
             }
         }
 
+    }
+
+    // ==========================================
+    // DYNAMIC & CORRECTION TRAIT PICKER MODAL
+    // ==========================================
+    TraitPickerModal {
+        id: traitPickerModal
+        onTraitSelectionChanged: function(activeIds) {
+            root.selectedTraits = activeIds;
+            root.selectedCorrectionTier = activeIds.length > 0 ? JSON.stringify(activeIds) : "off";
+        }
     }
 
     // ==========================================

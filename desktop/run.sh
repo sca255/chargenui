@@ -29,6 +29,27 @@ if ! python3 -c "import PySide6" &>/dev/null; then
 fi
 
 echo "✓ PySide6 detected: $(python3 -c "import PySide6; print(PySide6.__version__)")"
+
+# Auto-start Bun backend engine if not already active on port 3333
+AUTO_BACKEND_PID=""
+if ! command -v curl &>/dev/null || ! curl -s http://localhost:3333/api/health &>/dev/null; then
+    if command -v bun &>/dev/null; then
+        echo "⚡ Backend engine is not running on :3333. Auto-starting Bun backend..."
+        bun run src/server.ts > /dev/null 2>&1 &
+        AUTO_BACKEND_PID=$!
+        sleep 0.8
+    fi
+fi
+
+cleanup() {
+    if [ -n "$AUTO_BACKEND_PID" ] && kill -0 "$AUTO_BACKEND_PID" 2>/dev/null; then
+        echo ""
+        echo "🛑 Stopping auto-started backend engine..."
+        kill "$AUTO_BACKEND_PID" 2>/dev/null || true
+    fi
+}
+trap cleanup EXIT INT TERM
+
 echo "✓ Launching Native Desktop Studio..."
 
 export QT_QUICK_CONTROLS_STYLE="${QT_QUICK_CONTROLS_STYLE:-Basic}"

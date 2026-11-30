@@ -132,9 +132,8 @@ export async function loadCardIntoWorkspace(id) {
 
     state.character = record.character;
     state.activeCardId = record.id;
-    if (record.avatarBase64) {
-      state.character.avatar = record.avatarBase64;
-    }
+    // Explicitly set or reset avatar so it never leaks from previously loaded card
+    state.character.avatar = record.avatarBase64 || record.character?.avatar || null;
     syncStateToUI();
     updateActiveCardBadge();
     notifyIpcActiveCard(state.character);
@@ -152,13 +151,22 @@ export async function saveActiveCardToLibrary(forceNew = false) {
     return;
   }
   try {
-    const targetId = forceNew ? undefined : (state.activeCardId || undefined);
+    let targetId = undefined;
+    if (forceNew) {
+      targetId = "char_" + Math.random().toString(36).substring(2, 10);
+      state.character.id = targetId;
+      state.activeCardId = targetId;
+    } else {
+      targetId = state.activeCardId || state.character?.id || undefined;
+    }
+
     const meta = await apiPost("/api/cards", {
       character: state.character,
-      avatarBase64: state.character.avatar,
+      avatarBase64: state.character.avatar || "",
       id: targetId,
     });
     state.activeCardId = meta.id;
+    state.character.id = meta.id;
     // Update local card list directly without re-reading the entire card deck from disk
     const existingIdx = state.savedCards.findIndex((c) => c.id === meta.id);
     if (existingIdx !== -1) {
@@ -222,6 +230,8 @@ export function createNewBlankCard() {
     creator_notes: "",
     character_book: { name: "", entries: [] },
   };
+  state.character.avatar = null;
+  state.visionImageBase64 = null;
   state.activeCardId = null;
   updateActiveCardBadge();
   syncStateToUI();

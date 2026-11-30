@@ -17,6 +17,7 @@ export interface VisualIdentity {
   build: string;
   clothing: string;
   tags: string[];
+  natural_language?: string;
 }
 
 export interface ImagePromptRequest {

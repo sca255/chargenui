@@ -72,6 +72,7 @@ function hasVisualIdentity(char) {
   if (!vi) return false;
   if (Array.isArray(vi.tags) && vi.tags.length > 0) return true;
   if (typeof vi.tags === "string" && vi.tags.trim()) return true;
+  if (vi.natural_language?.trim()) return true;
   if (vi.hair?.trim() || vi.features?.trim() || vi.clothing?.trim() || vi.age?.trim()) return true;
   return false;
 }
@@ -94,6 +95,50 @@ function syncVisualFieldsToTags() {
   const uniqueTags = Array.from(new Set(tags));
   if (el.viTags) {
     el.viTags.value = uniqueTags.join(", ");
+  }
+
+  // Also synthesize Natural Language Visual Description for Anima / Hybrid / Flux
+  const genderVal = el.viGender?.value.trim() || "1girl";
+  const ageVal = el.viAge?.value.trim();
+  const hairVal = el.viHair?.value.trim();
+  const eyesVal = el.viEyes?.value.trim();
+  const featuresVal = el.viFeatures?.value.trim();
+  const buildVal = el.viBuild?.value.trim();
+  const clothingVal = el.viClothing?.value.trim();
+
+  const isMale = genderVal.includes("boy") || genderVal.includes("man") || genderVal.includes("1male");
+  const subjectNoun = isMale ? "man" : "woman";
+  const agePrefix = ageVal ? ageVal : (genderVal.includes("boy") || genderVal.includes("girl") ? `young ${subjectNoun}` : `adult ${subjectNoun}`);
+
+  const mainClause = `A ${agePrefix}`;
+  const hairEyeClauses = [];
+  if (hairVal) hairEyeClauses.push(`${hairVal.replace(/_/g, " ")} hair`);
+  if (eyesVal) hairEyeClauses.push(`${eyesVal.replace(/_/g, " ")} eyes`);
+
+  let sentence1 = mainClause;
+  if (hairEyeClauses.length > 0) {
+    sentence1 += ` with ${hairEyeClauses.join(" and ")}.`;
+  } else {
+    sentence1 += `.`;
+  }
+
+  const secondClauses = [];
+  if (buildVal) secondClauses.push(`a ${buildVal.replace(/_/g, " ")} build`);
+  if (featuresVal) secondClauses.push(`notable features including ${featuresVal.replace(/_/g, " ")}`);
+
+  let sentence2 = "";
+  if (secondClauses.length > 0) {
+    sentence2 = `The character possesses ${secondClauses.join(" and ")}. `;
+  }
+
+  let sentence3 = "";
+  if (clothingVal) {
+    sentence3 = `Dressed in ${clothingVal.replace(/_/g, " ")}.`;
+  }
+
+  const combinedNL = `${sentence1} ${sentence2}${sentence3}`.replace(/\s+/g, " ").trim();
+  if (el.viNaturalLanguage) {
+    el.viNaturalLanguage.value = combinedNL;
   }
 }
 
@@ -118,6 +163,9 @@ async function fetchAndPopulateVisualIdentity(forceReextract = false) {
       el.viTags.value = Array.isArray(existingVI.tags)
         ? existingVI.tags.join(", ")
         : (existingVI.tags || "");
+    }
+    if (el.viNaturalLanguage) {
+      el.viNaturalLanguage.value = existingVI.natural_language || "";
     }
     if (el.viLoading) el.viLoading.style.display = "none";
     if (el.viContent) el.viContent.style.display = "block";
@@ -153,6 +201,9 @@ async function fetchAndPopulateVisualIdentity(forceReextract = false) {
         ? vi.tags.join(", ")
         : (vi.tags || "");
     }
+    if (el.viNaturalLanguage) {
+      el.viNaturalLanguage.value = vi.natural_language || "";
+    }
   } catch (err) {
     console.warn("Visual tag extraction failed, using default values:", err);
     if (el.viGender) el.viGender.value = "1girl";
@@ -163,6 +214,7 @@ async function fetchAndPopulateVisualIdentity(forceReextract = false) {
     if (el.viBuild) el.viBuild.value = "";
     if (el.viClothing) el.viClothing.value = "";
     if (el.viTags) el.viTags.value = "1girl, solo";
+    if (el.viNaturalLanguage) el.viNaturalLanguage.value = "A young woman with expressive eyes, stylish hair, and signature attire.";
   } finally {
     if (el.viLoading) el.viLoading.style.display = "none";
     if (el.viContent) el.viContent.style.display = "block";
@@ -173,7 +225,7 @@ function ensureVisualIdentityElements() {
   const ids = [
     "modal-visual-identity", "btn-close-visual-identity", "vi-loading", "vi-content",
     "vi-char-name", "btn-vi-reextract", "vi-gender", "vi-age", "vi-hair",
-    "vi-eyes", "vi-features", "vi-build", "vi-clothing", "vi-tags",
+    "vi-eyes", "vi-features", "vi-build", "vi-clothing", "vi-tags", "vi-natural-language",
     "btn-vi-sync-tags", "btn-vi-save", "btn-vi-save-text", "btn-vi-cancel",
   ];
   for (const id of ids) {
@@ -220,6 +272,7 @@ async function handleSaveVisualIdentity() {
     build: el.viBuild?.value.trim() || "",
     clothing: el.viClothing?.value.trim() || "",
     tags: rawTags,
+    natural_language: el.viNaturalLanguage?.value.trim() || "",
   };
 
   if (!state.character.extensions) state.character.extensions = {};
@@ -451,7 +504,7 @@ export async function handleGenerateImagePrompt() {
       : "avatar";
     const reqBody = {
       character: state.character,
-      characterId: state.activeCardId || undefined,
+      characterId: state.activeCardId || state.character?.id || undefined,
       imagePurpose,
       targetModel: el.imgTargetModel?.value || "flux",
       portraitIntent: el.imgPortraitIntent?.value || "standard_avatar",
@@ -545,7 +598,7 @@ export async function handleQueueGreetingImage(customGreetingText, label = "Gree
 
     const reqBody = {
       character: state.character,
-      characterId: state.activeCardId || undefined,
+      characterId: state.activeCardId || state.character?.id || undefined,
       imagePurpose,
       greetingText: greeting || undefined,
       targetModel,

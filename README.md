@@ -39,10 +39,12 @@ Leave generic fantasy kingdoms behind. Ground your characters in authentic cultu
 - Content rating filters: `Vanilla`, `Mature`, and `NSFL`.
 - Completely declichified and purged of formulaic pulp tropes.
 
-### 5. 🔌 Multi-Process Companion Ecosystem
-- **Web UI (`:3333`)**: Clean, responsive tabbed interface with live diff inspectors, token telemetry, and health audits.
-- **Desktop Studio (`desktop/run.sh`)**: GPU-accelerated PySide6/QML desktop app linked via zero-latency **Unix Domain Socket** (`/tmp/chargenui-ipc.sock`).
-- **ComfyClient Sidecar (`comfyclient/run.sh`)**: Headless or native diffusion runner for SDXL, Flux, Illustrious, and `sd.cpp`.
+### 5. 🔌 Dual-Frontend Architecture & Companion Ecosystem
+- **Web UI Frontend (`:3333`)**: Clean, responsive browser frontend for mobile, desktop, and Termux with live diff inspectors, token telemetry, and health audits.
+- **Native Desktop Studio Frontend (`desktop/run.sh` or `./start.sh --desktop`)**: Hardware-accelerated PySide6/QML alternative desktop frontend linked via zero-latency Unix Domain Socket (`/tmp/chargenui-ipc.sock`).
+- **Companion Sidecars**:
+  - **ComfyClient (`comfyclient/` & `comclientcli/`)**: Diffusion queue manager for SDXL, Flux, Illustrious, and `sd.cpp` (available as native GUI or pure Python CLI daemon).
+  - **Idea Forge (`idea_generator/`)**: Autonomous psychometric idea generator with slot-locking, 15 master archetypes, and spice dials.
 
 ---
 
@@ -59,7 +61,11 @@ cd chargenui
 
 ### Launch
 ```bash
-./start.sh
+./start.sh                       # Default: backend + Web UI frontend (http://localhost:3333)
+./start.sh --all                 # Backend + Web UI + all sidecars (ComfyClient + Idea Forge)
+./start.sh --desktop             # Add Native Desktop QML Studio frontend
+./start.sh --all --desktop       # Backend + all sidecars + Native Desktop Studio
+./start.sh --cli                 # Backend + headless ComClientCLI daemon (servers & Termux)
 ```
 Open **[http://localhost:3333](http://localhost:3333)** in your browser!
 

@@ -23,6 +23,24 @@ export const DEFAULT_IMAGE_GENERATION_CONFIG: ImageGenerationConfig = {
 NEGATIVE PROMPT CONVENTIONS:
 - Default negative filters: worst quality, low quality, blurry, deformed anatomy, extra digits, text, watermark.`,
   models: {
+    anima: {
+      guidance: `TARGET MODEL: CIRCLERSTONE LABS ANIMA / COSMOS-PREDICT2 2B (QWEN3 HYBRID: BOORU TAGS + NATURAL LANGUAGE COMPOSITION)
+- ARCHITECTURE NOTE: Uses Qwen3 (0.6B) text encoder with NVIDIA Cosmos-Predict2-2B backbone. Traditional SD weight syntax like (tag:1.3) does NOT work and is FORBIDDEN.
+- FORMAT: A HYBRID COMBINATION: Start with Danbooru tags for quality, subject, and physical features; conclude with descriptive natural language prose for the composition, pose, interactions, and lighting.
+- POSITIVE PREFIX: Start with quality tags: "masterpiece, best quality, score_7, safe" (or "explicit" for mature/NSFW), followed by "1girl, solo" (or "1boy, solo").
+- MIDDLE SECTION: Comma-separated Danbooru tags for hair, eyes, facial traits, clothing pieces, and specific props.
+- FINAL COMPOSITION SECTION: 1-2 natural language sentences clearly describing the spatial layout, dynamic pose, physical interaction with environment (e.g. 'standing gracefully in a sunlit ballroom', 'resting against an ornate velvet chair in candlelit chamber'), camera angle, and atmosphere.
+- NATURAL LANGUAGE COMPOSITION FIDELITY: The Qwen3 text encoder responds strongly to natural language. Preserve the character's exact age (e.g. '19-year-old young woman'), clothing textures, and lighting in the concluding prose.
+- NEGATIVE PROMPT:
+  "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs"`,
+      defaultPositivePrefix: "masterpiece, best quality, score_7, safe, 1girl, solo",
+      defaultNegative: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs",
+      recommendedSettings: {
+        sampler: "euler",
+        steps: 25,
+        cfg: 5.0,
+      },
+    },
     illustrious: {
       guidance: `TARGET MODEL: ILLUSTRIOUS-XL / ANIMAGINE XL / NOOBAI (BOORU TAG SYSTEM)
 - MANDATORY POSITIVE PREFIX: Start with aesthetic quality tags:
@@ -602,10 +620,19 @@ export function resetToDefault(): PromptTemplateConfig {
 
 export function getImageGenerationConfig(provider?: ProviderConfig): ImageGenerationConfig {
   const active = getEffectivePromptConfig(provider);
-  if (active.imageGeneration?.models?.illustrious) {
-    return active.imageGeneration;
+  const defaultCfg = readJsonFile<PromptTemplateConfig>(DEFAULT_CONFIG_PATH);
+  const baseConfig: ImageGenerationConfig = defaultCfg?.imageGeneration || DEFAULT_IMAGE_GENERATION_CONFIG;
+  if (active.imageGeneration?.models) {
+    return {
+      ...baseConfig,
+      ...active.imageGeneration,
+      models: {
+        ...baseConfig.models,
+        ...active.imageGeneration.models,
+      },
+    };
   }
-  return DEFAULT_IMAGE_GENERATION_CONFIG;
+  return baseConfig;
 }
 
 // =========================================================================

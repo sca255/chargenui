@@ -111,6 +111,12 @@ class ComfyClient:
     def run_all(self) -> Dict:
         return self.send_action("run_all")
 
+    def send_gallery_image(self, key: str, filename: Optional[str] = None) -> Dict:
+        return self.send_action("send_gallery_image", {"id": key, "name": key, "filename": filename})
+
+    def send_to_character_gallery(self, key: str, filenames: Optional[List[str]] = None, force: bool = False) -> Dict:
+        return self.send_action("send_to_character_gallery", {"id": key, "name": key, "filenames": filenames, "force": force})
+
     def batch_edit(
         self,
         item_keys: Optional[List[str]] = None,
@@ -162,6 +168,8 @@ class CharGenImageClient:
         mime_type: str = "image/png",
         timeout: float = 5.0,
         greeting_index: Optional[int] = None,
+        filename: Optional[str] = None,
+        seed: Optional[Any] = None,
     ) -> Optional[Dict]:
         """Sends image to CharGenUI; returns reply or None."""
         if not os.path.exists(self.socket_path):
@@ -191,6 +199,10 @@ class CharGenImageClient:
         }
         if greeting_index is not None:
             payload_data["greetingIndex"] = greeting_index
+        if filename is not None:
+            payload_data["filename"] = filename
+        if seed is not None:
+            payload_data["seed"] = seed
 
         payload = {
             "action": "image:attach",
@@ -201,7 +213,7 @@ class CharGenImageClient:
             with socket.socket(socket.AF_UNIX, socket.SOCK_STREAM) as sock:
                 sock.settimeout(timeout)
                 sock.connect(self.socket_path)
-                sock.sendall((json.dumps(payload) + "\n").encode("utf-8"))
+                sock.sendall((json.dumps(payload, default=str) + "\n").encode("utf-8"))
 
                 buf = b""
                 deadline = time.time() + timeout

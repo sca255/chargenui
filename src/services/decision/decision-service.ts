@@ -19,6 +19,7 @@ export interface DecisionConfig {
 export interface DecideChoiceParams {
   state: string;
   schema: Record<string, string[]>;
+  questions?: Record<string, { instructions?: string; criteria?: Record<string, string> }>;
   config?: DecisionConfig;
   llmProvider?: ProviderConfig;
 }
@@ -130,13 +131,14 @@ Output valid JSON only.`;
     // Build standard System One questions payload
     const questionsPayload: Record<string, any> = {};
     for (const [key, options] of Object.entries(params.schema)) {
+      const customQ = params.questions?.[key];
       const criteria: Record<string, string> = {};
       for (const opt of options) {
-        criteria[opt] = opt;
+        criteria[opt] = customQ?.criteria?.[opt] || opt;
       }
       questionsPayload[key] = {
         type: "choice",
-        instructions: `Select the most accurate category for ${key}`,
+        instructions: customQ?.instructions || `Select the most accurate category for ${key}`,
         criteria,
       };
     }
@@ -148,7 +150,7 @@ Output valid JSON only.`;
     };
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000); // 6s network timeout
+    const timeoutId = setTimeout(() => controller.abort(), 20000); // 20s network timeout
 
     console.log(`[Decision Service] Sending choice request to ${endpoint} with model: ${payload.model}`);
     const res = await fetch(endpoint, {
@@ -245,7 +247,7 @@ Output STRICT JSON: { "score": 0.85 }`;
     };
 
     const controller = new AbortController();
-    const timeoutId = setTimeout(() => controller.abort(), 6000); // 6s timeout
+    const timeoutId = setTimeout(() => controller.abort(), 20000); // 20s timeout
 
     console.log(`[Decision Service] Sending score request to ${endpoint} with model: ${payload.model}`);
     const res = await fetch(endpoint, {
@@ -378,17 +380,25 @@ function normalizeChoiceResponse(data: any, schema: Record<string, string[]>): D
 }
 
 function normalizeScoreResponse(data: any): DecideScoreResult {
+  console.log(`[Decision Service] Raw Score Response:`, JSON.stringify(data));
+
   if (typeof data?.score === "number") {
     return { score: Math.max(0, Math.min(1, data.score)), raw: data };
   }
 
-  // Standard System One noul returns `answers.score.probability` or `answers.score.value`
+  // Standard System One noul returns `answers.score.noul`, `answers.score.probability` or `answers.score.value`
   const scoreAnswer = data?.answers?.score || data?.questions?.score || data?.score;
+  if (typeof scoreAnswer?.noul === "number") {
+    return { score: Math.max(0, Math.min(1, scoreAnswer.noul)), raw: data };
+  }
   if (typeof scoreAnswer?.probability === "number") {
     return { score: Math.max(0, Math.min(1, scoreAnswer.probability)), raw: data };
   }
   if (typeof scoreAnswer?.p_true === "number") {
     return { score: Math.max(0, Math.min(1, scoreAnswer.p_true)), raw: data };
+  }
+  if (typeof scoreAnswer?.confidence === "number") {
+    return { score: Math.max(0, Math.min(1, scoreAnswer.confidence)), raw: data };
   }
   if (typeof scoreAnswer?.value === "boolean") {
     return { score: scoreAnswer.value ? 1.0 : 0.0, raw: data };
@@ -415,5 +425,7 @@ function normalizeScoreResponse(data: any): DecideScoreResult {
     return { score: 0.0, raw: data };
   }
 
-  return { score: 0.5, raw: data };
+  // No arbitrary default score — if unparseable, log warning and fail open
+  console.warn(`[Decision Service] Could not extract numeric confidence score from response payload. Failing open.`);
+  return { score: 1.0, raw: data };
 }

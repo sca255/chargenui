@@ -82,7 +82,7 @@ export async function listSavedCards(): Promise<SavedCardMeta[]> {
           updatedAt: record.updatedAt || new Date().toISOString(),
           score,
           tokenCount,
-          hasAvatar: !!record.avatarBase64,
+          hasAvatar: !!(record.avatarBase64 || record.character?.avatar),
           // Strip heavy base64 strings from in-memory deck listings; frontend/client reads /api/cards/:id/avatar on-demand
           avatarBase64: "",
         };
@@ -132,13 +132,13 @@ export async function saveCardRecord(
 ): Promise<SavedCardMeta> {
   await ensureDir();
 
-  let id = existingId;
-  if (!id) {
-    if (character.id && !(await getSavedCard(character.id))) {
-      id = character.id;
-    } else {
-      id = "char_" + Math.random().toString(36).substring(2, 10);
-    }
+  // Determine target card ID:
+  // 1. If existingId is provided, use it.
+  // 2. Otherwise, if character.id is provided, update that character card.
+  // 3. Only generate a new random ID if neither is present.
+  let id = existingId || character.id;
+  if (!id || typeof id !== "string" || !id.trim()) {
+    id = "char_" + Math.random().toString(36).substring(2, 10);
   }
   const existing = await getSavedCard(id);
 
@@ -155,11 +155,22 @@ export async function saveCardRecord(
     cleanChar.system_prompt = "";
   }
 
+  // Explicitly determine avatar: if caller passed avatarBase64 (even "" to clear), respect it;
+  // otherwise fallback to character.avatar or existing record's avatar.
+  let finalAvatar = "";
+  if (avatarBase64 !== undefined) {
+    finalAvatar = avatarBase64;
+  } else if (character.avatar) {
+    finalAvatar = character.avatar;
+  } else if (existing?.avatarBase64) {
+    finalAvatar = existing.avatarBase64;
+  }
+
   const now = new Date().toISOString();
   const record: SavedCardRecord = {
     id,
     character: cleanChar,
-    avatarBase64: avatarBase64 || existing?.avatarBase64,
+    avatarBase64: finalAvatar,
     createdAt: existing?.createdAt || now,
     updatedAt: now,
   };
@@ -178,7 +189,7 @@ export async function saveCardRecord(
     updatedAt: record.updatedAt,
     score,
     tokenCount,
-    hasAvatar: !!record.avatarBase64,
+    hasAvatar: !!(record.avatarBase64 || record.character.avatar),
     avatarBase64: record.avatarBase64,
   };
 

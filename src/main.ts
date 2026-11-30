@@ -28,7 +28,7 @@ import { staticRoutes } from "./routes/static";
 import { findRoute } from "./utils/router";
 import { withCors, handleCors, errorWithCors, notFoundWithCors } from "./middleware/cors";
 import { serverIpc } from "./services/ipc/server-ipc";
-import { PORT, PUBLIC_DIR, CHARGEN_IPC_SOCKET } from "./config/constants";
+import { PORT, HOST, PUBLIC_DIR, CHARGEN_IPC_SOCKET } from "./config/constants";
 import { startAvifPrewarmJob } from "./services/image/avif-cache";
 import { buildHtmlFile } from "../scripts/build_html";
 
@@ -68,7 +68,7 @@ console.log(`🚀 Starting CharGen Harness on port ${PORT}...`);
 
 const server = serve({
   port: PORT,
-  hostname: "0.0.0.0",
+  hostname: HOST,
   idleTimeout: 0,
   async fetch(req, serverInstance) {
     const url = new URL(req.url);

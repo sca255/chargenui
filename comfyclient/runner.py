@@ -668,6 +668,8 @@ class JobRunner:
         gallery = list(item.get("gallery") or [])
         known_filenames = {g.get("filename") for g in gallery if isinstance(g, dict)}
         latest_outputs = list(item.get("outputs") or [])
+        initial_gallery_len = len(gallery)
+        already_completed = bool(item.get("completed"))
 
         s_data = self.settings.get()
         sdcpp_url = self._sdcpp_base()
@@ -739,6 +741,7 @@ class JobRunner:
                         outputs = []
                         out_dir = self._output_dir()
                         ext = output_format if output_format != "jpeg" else "jpg"
+                        raw_bytes_list: List[bytes] = []
 
                         for img_obj in images:
                             b64_data = img_obj.get("b64_json", "")
@@ -755,10 +758,10 @@ class JobRunner:
                             outputs.append({
                                 "filename": filename,
                                 "filepath": file_path,
-                                "b64_bytes": img_bytes,
                                 "subfolder": "",
                                 "type": "output",
                             })
+                            raw_bytes_list.append(img_bytes)
 
                         if not outputs:
                             raise RuntimeError("Failed to decode images from sd.cpp response")
@@ -791,8 +794,11 @@ class JobRunner:
                         )
                         self.notify_change()
 
-                        # Auto-push generated image back to CharGenUI over IPC
-                        self._push_bytes_to_chargenui(item, outputs[0]["b64_bytes"], output_format)
+                        # Auto-push generated image back to CharGenUI over IPC only on the first run
+                        should_autosend = (run_idx == 0 and not already_completed and initial_gallery_len == 0)
+                        if raw_bytes_list and should_autosend:
+                            fn = outputs[0]["filename"] if outputs else None
+                            self._push_bytes_to_chargenui(item, raw_bytes_list[0], output_format, filename=fn, seed=seed)
                         run_finished = True
                         break
 
@@ -838,6 +844,8 @@ class JobRunner:
         gallery = list(item.get("gallery") or [])
         known_filenames = {g.get("filename") for g in gallery if isinstance(g, dict)}
         latest_outputs = list(item.get("outputs") or [])
+        initial_gallery_len = len(gallery)
+        already_completed = bool(item.get("completed"))
 
         for run_idx in range(count):
             if self._cancel.is_set():
@@ -932,8 +940,10 @@ class JobRunner:
                             )
                             self.notify_change()
 
-                            # Auto-push generated image back to CharGenUI over IPC
-                            self._push_to_chargenui(item, outputs, base)
+                            # Auto-push generated image back to CharGenUI over IPC only on the first run
+                            should_autosend = (run_idx == 0 and not already_completed and initial_gallery_len == 0)
+                            if should_autosend:
+                                self._push_to_chargenui(item, outputs, base, seed=seed)
                             run_finished = True
                             break
 
@@ -963,10 +973,17 @@ class JobRunner:
         )
         self.notify_change()
 
-    def _push_to_chargenui(self, item: Dict[str, Any], outputs: List[Dict[str, str]], base: str):
+    def _push_to_chargenui(
+        self,
+        item: Dict[str, Any],
+        outputs: List[Dict[str, str]],
+        base: str,
+        image_type: Optional[str] = None,
+        seed: Optional[Any] = None,
+    ):
         """Attempts to send completed image back to CharGenUI via IPC socket."""
         if not outputs:
-            return
+            return None
         try:
             im_meta = outputs[0]
             v_url = (
@@ -978,14 +995,29 @@ class JobRunner:
                 im_bytes = r.read()
 
             output_format = self.settings.get().get("output_format", "png").lower()
-            self._push_bytes_to_chargenui(item, im_bytes, output_format)
+            return self._push_bytes_to_chargenui(
+                item,
+                im_bytes,
+                output_format,
+                image_type=image_type,
+                filename=im_meta.get("filename"),
+                seed=seed,
+            )
         except Exception:
-            pass
+            return None
 
-    def _push_bytes_to_chargenui(self, item: Dict[str, Any], im_bytes: bytes, output_format: str):
+    def _push_bytes_to_chargenui(
+        self,
+        item: Dict[str, Any],
+        im_bytes: bytes,
+        output_format: str,
+        image_type: Optional[str] = None,
+        filename: Optional[str] = None,
+        seed: Optional[Any] = None,
+    ):
         """Sends raw image bytes back to CharGenUI via IPC socket."""
         try:
-            purpose = item.get("imagePurpose", "avatar")
+            purpose = image_type or item.get("imagePurpose", "avatar")
             mime_type = "image/png"
 
             # Avatars need PNG if they are exported as Tavern character cards with embedded metadata,
@@ -1012,12 +1044,17 @@ class JobRunner:
                 image_b64=data_url,
                 image_type=purpose,
                 greeting_index=item.get("greetingIndex"),
+                filename=filename,
+                seed=seed,
             )
             if reply:
                 self.queue.mark_complete(prompt_key)
+                if filename:
+                    self.queue.mark_gallery_images_sent(prompt_key, [filename])
+            return reply
         except Exception:
             # Non-fatal if CharGenUI IPC is currently offline
-            pass
+            return None
 
     @staticmethod
     def _collect(entry: Dict[str, Any]) -> List[Dict[str, str]]:

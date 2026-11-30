@@ -135,31 +135,65 @@ export function extractZipArchive(buffer: Uint8Array): Record<string, Buffer> {
 }
 
 /**
- * Creates a standard .charx archive containing card.json (V3 spec) and assets/icon.png
+ * Detect image format extension from binary buffer magic bytes
+ */
+export function detectImageExtension(buf: Buffer): string | null {
+  if (buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4E && buf[3] === 0x47) {
+    return "png";
+  }
+  if (buf.length >= 3 && buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) {
+    return "jpg";
+  }
+  if (buf.length >= 12 && buf.subarray(0, 4).toString("ascii") === "RIFF" && buf.subarray(8, 12).toString("ascii") === "WEBP") {
+    return "webp";
+  }
+  if (buf.length >= 12 && buf.subarray(4, 8).toString("ascii") === "ftyp") {
+    const brand = buf.subarray(8, 12).toString("ascii");
+    if (brand === "avif" || brand === "avis" || brand === "mif1") {
+      return "avif";
+    }
+  }
+  if (buf.length >= 6) {
+    const sig = buf.subarray(0, 6).toString("ascii");
+    if (sig === "GIF87a" || sig === "GIF89a") {
+      return "gif";
+    }
+  }
+  return null;
+}
+
+/**
+ * Creates a standard .charx archive containing card.json (V3 spec) and assets/icon/image/main.<ext>
  */
 export function createCharxArchive(
   character: RoleplayCharacter,
-  avatarPngBytes?: Uint8Array
+  avatarBytes?: Uint8Array,
+  avatarExt?: string
 ): Uint8Array {
   const cardV3: TavernCardV3 = characterToCardV3(character);
   const files: ZipFileEntry[] = [];
 
-  // 1. Primary avatar
+  // 1. Primary avatar (Supports AVIF, WebP, PNG, JPEG, GIF)
   let primaryAvatarData: Buffer | null = null;
-  let primaryAvatarExt = "avif";
-  if (avatarPngBytes && avatarPngBytes.length > 0) {
-    primaryAvatarData = Buffer.from(avatarPngBytes);
-    // Detect PNG header (0x89 0x50 0x4E 0x47)
-    if (primaryAvatarData[0] === 0x89 && primaryAvatarData[1] === 0x50) {
-      primaryAvatarExt = "png";
+  let primaryAvatarExt = (avatarExt || "avif").replace("jpeg", "jpg").toLowerCase();
+
+  if (avatarBytes && avatarBytes.length > 0) {
+    primaryAvatarData = Buffer.from(avatarBytes);
+    const detected = detectImageExtension(primaryAvatarData);
+    if (detected) {
+      primaryAvatarExt = detected;
     }
   } else if (character.avatar && character.avatar.startsWith("data:image/")) {
     const mimeMatch = character.avatar.match(/^data:image\/([a-zA-Z0-9.-]+);base64,/);
     if (mimeMatch) {
-      primaryAvatarExt = mimeMatch[1].replace("jpeg", "jpg");
+      primaryAvatarExt = mimeMatch[1].replace("jpeg", "jpg").toLowerCase();
     }
     const rawB64 = character.avatar.replace(/^data:image\/[a-zA-Z0-9.-]+;base64,/, "");
     primaryAvatarData = Buffer.from(rawB64, "base64");
+    const detected = detectImageExtension(primaryAvatarData);
+    if (detected) {
+      primaryAvatarExt = detected;
+    }
   }
 
   // Ensure assets array exists
@@ -172,14 +206,20 @@ export function createCharxArchive(
       name: iconPath,
       data: primaryAvatarData,
     });
-    if (!existingAssets.some((a) => a.uri === `embedded://${iconPath}` || a.type === "icon")) {
-      existingAssets.unshift({
-        type: "icon",
-        name: "main",
-        uri: `embedded://${iconPath}`,
-        ext: primaryAvatarExt,
-      });
-    }
+
+    const iconAsset = {
+      type: "icon",
+      name: "main",
+      uri: `embedded://${iconPath}`,
+      ext: primaryAvatarExt,
+    };
+
+    // Remove any stale or dummy icon assets (like embedded://assets/icon.png), then add true icon
+    const nonIconAssets = existingAssets.filter(
+      (a) => a.type !== "icon" && a.uri !== "embedded://assets/icon.png" && a.name !== "main"
+    );
+    existingAssets.length = 0;
+    existingAssets.push(iconAsset, ...nonIconAssets);
   }
 
   // 2. Multi-Emotion Expression Sprites (assets/expressions/<key>.<ext>)
@@ -376,13 +416,19 @@ export function parseCharxArchive(zipBytes: Uint8Array): {
   const iconKey = Object.keys(files).find(
     (k) =>
       k === "assets/icon/image/main.avif" ||
+      k === "assets/icon/image/main.webp" ||
       k === "assets/icon/image/main.png" ||
+      k === "assets/icon/image/main.jpg" ||
+      k === "assets/icon/image/main.jpeg" ||
       k === "assets/icon.avif" ||
+      k === "assets/icon.webp" ||
       k === "assets/icon.png" ||
+      k === "assets/icon.jpg" ||
+      k === "assets/icon.jpeg" ||
       (k.startsWith("assets/icon/") &&
-        (k.endsWith(".avif") || k.endsWith(".png") || k.endsWith(".jpg") || k.endsWith(".webp")))
+        (k.endsWith(".avif") || k.endsWith(".webp") || k.endsWith(".png") || k.endsWith(".jpg") || k.endsWith(".jpeg")))
   ) || Object.keys(files).find(
-    (k) => k.startsWith("assets/") && (k.endsWith(".avif") || k.endsWith(".png") || k.endsWith(".jpg") || k.endsWith(".webp"))
+    (k) => k.startsWith("assets/") && (k.endsWith(".avif") || k.endsWith(".webp") || k.endsWith(".png") || k.endsWith(".jpg") || k.endsWith(".jpeg"))
   );
 
   if (iconKey && files[iconKey]) {

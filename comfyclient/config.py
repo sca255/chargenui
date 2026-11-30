@@ -150,13 +150,21 @@ class PromptQueue:
         folder = os.path.dirname(self.path) or "."
         os.makedirs(folder, exist_ok=True)
         fd, tmp = tempfile.mkstemp(dir=folder, suffix=".tmp")
-        with os.fdopen(fd, "w", encoding="utf-8") as f:
-            json.dump(self._items, f, indent=2)
-        os.replace(tmp, self.path)
         try:
-            self._mtime = os.path.getmtime(self.path)
-        except OSError:
-            pass
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                json.dump(self._items, f, indent=2, default=str)
+            os.replace(tmp, self.path)
+            try:
+                self._mtime = os.path.getmtime(self.path)
+            except OSError:
+                pass
+        except Exception:
+            if os.path.exists(tmp):
+                try:
+                    os.remove(tmp)
+                except OSError:
+                    pass
+            raise
 
     @staticmethod
     def _normalize(item: Dict[str, Any], old: Optional[Dict[str, Any]] = None, name: Optional[str] = None) -> Dict[str, Any]:
@@ -216,8 +224,16 @@ class PromptQueue:
             "targetModel": item.get("targetModel", old.get("targetModel", "flux")),
             "status": item.get("status", old.get("status", "queued")),
             "error": item.get("error", old.get("error", "")),
-            "outputs": item.get("outputs", old.get("outputs", [])),
-            "gallery": list(item.get("gallery") or old.get("gallery") or []),
+            "outputs": [
+                {k: v for k, v in o.items() if k != "b64_bytes" and not isinstance(v, (bytes, bytearray))}
+                if isinstance(o, dict) else o
+                for o in (item.get("outputs") or old.get("outputs") or [])
+            ],
+            "gallery": [
+                {k: v for k, v in g.items() if not isinstance(v, (bytes, bytearray))}
+                if isinstance(g, dict) else g
+                for g in (item.get("gallery") or old.get("gallery") or [])
+            ],
             "promptId": item.get("promptId", old.get("promptId", None)),
             "seed": item.get("seed", old.get("seed", None)),
             "completed": bool(item.get("completed", old.get("completed", False))),
@@ -283,7 +299,25 @@ class PromptQueue:
         with self._lock:
             for it in self._items:
                 if it.get("id") == key or it.get("name") == key:
+                    if "outputs" in fields and isinstance(fields["outputs"], list):
+                        fields["outputs"] = [
+                            {k: v for k, v in o.items() if k != "b64_bytes" and not isinstance(v, (bytes, bytearray))}
+                            if isinstance(o, dict) else o
+                            for o in fields["outputs"]
+                        ]
+                    if "gallery" in fields and isinstance(fields["gallery"], list):
+                        fields["gallery"] = [
+                            {k: v for k, v in g.items() if not isinstance(v, (bytes, bytearray))}
+                            if isinstance(g, dict) else g
+                            for g in fields["gallery"]
+                        ]
                     it.update(fields)
+                    if "outputs" in it and isinstance(it["outputs"], list):
+                        it["outputs"] = [
+                            {k: v for k, v in o.items() if k != "b64_bytes" and not isinstance(v, (bytes, bytearray))}
+                            if isinstance(o, dict) else o
+                            for o in it["outputs"]
+                        ]
                     self.save()
                     return True
             return False
@@ -295,6 +329,7 @@ class PromptQueue:
                 if it.get("id") == key or it.get("name") == key:
                     it["gallery"] = []
                     it["outputs"] = []
+                    it["completed"] = False
                     self.save()
                     return True
             return False
@@ -316,6 +351,26 @@ class PromptQueue:
                         if isinstance(img, dict) and img.get("filename") != filename
                     ]
                     self.save()
+                    return True
+            return False
+
+    def mark_gallery_images_sent(self, key: str, filenames: List[str]) -> bool:
+        """Mark specific gallery images as having been sent to character gallery."""
+        if not key or not filenames:
+            return False
+        fns_set = set(filenames)
+        with self._lock:
+            for it in self._items:
+                if it.get("id") == key or it.get("name") == key:
+                    gallery = it.get("gallery", [])
+                    changed = False
+                    for g in gallery:
+                        if isinstance(g, dict) and g.get("filename") in fns_set:
+                            g["sentToCharacter"] = True
+                            g["sentAt"] = int(time.time())
+                            changed = True
+                    if changed:
+                        self.save()
                     return True
             return False
 
@@ -578,7 +633,15 @@ class Settings:
             folder = os.path.dirname(self.path) or "."
             os.makedirs(folder, exist_ok=True)
             fd, tmp = tempfile.mkstemp(dir=folder, suffix=".tmp")
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
-                json.dump(self._data, f, indent=2)
-            os.replace(tmp, self.path)
+            try:
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    json.dump(self._data, f, indent=2, default=str)
+                os.replace(tmp, self.path)
+            except Exception:
+                if os.path.exists(tmp):
+                    try:
+                        os.remove(tmp)
+                    except OSError:
+                        pass
+                raise
             return copy.deepcopy(self._data)

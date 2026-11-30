@@ -347,6 +347,7 @@ export const el = {
   viBuild: document.getElementById("vi-build"),
   viClothing: document.getElementById("vi-clothing"),
   viTags: document.getElementById("vi-tags"),
+  viNaturalLanguage: document.getElementById("vi-natural-language"),
   btnViSyncTags: document.getElementById("btn-vi-sync-tags"),
   btnViCancel: document.getElementById("btn-vi-cancel"),
   btnViSave: document.getElementById("btn-vi-save"),

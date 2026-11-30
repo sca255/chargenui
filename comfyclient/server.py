@@ -10,6 +10,8 @@ import time
 import socket
 import threading
 import argparse
+import urllib.request
+import urllib.parse
 from typing import Any, Callable, Dict, List, Optional
 
 from .config import PromptQueue, Settings
@@ -308,6 +310,201 @@ class ComfyClientServer:
         ok = self.queue.delete_gallery_image(key, filename)
         self.notify_change()
         return {"ok": ok, "key": key, "filename": filename}
+
+    def method_send_gallery_image(self, params: Dict) -> Dict:
+        """Sends a specific or latest gallery image for a prompt to CharGenUI via IPC socket."""
+        key = params.get("id") or params.get("name")
+        filename = params.get("filename")
+        image_type = params.get("image_type") or params.get("imageType")
+        if not key:
+            raise ComfyClientError(INVALID_PARAMS, "'id' or 'name' is required")
+        item = self.queue.get(key)
+        if not item:
+            raise ComfyClientError(METHOD_NOT_FOUND, f"Prompt '{key}' not found")
+
+        gallery = list(item.get("gallery") or [])
+        target_img = None
+        if filename:
+            for g in gallery:
+                if isinstance(g, dict) and g.get("filename") == filename:
+                    target_img = g
+                    break
+        elif gallery:
+            target_img = gallery[-1]
+
+        if not target_img:
+            raise ComfyClientError(INVALID_PARAMS, f"Image '{filename or 'latest'}' not found in gallery")
+
+        output_format = self.settings.get().get("output_format", "png").lower()
+        im_bytes = None
+
+        filepath = target_img.get("filepath")
+        if not filepath or not os.path.exists(filepath):
+            out_dir = self.runner._output_dir()
+            candidate = os.path.join(out_dir, target_img.get("filename", ""))
+            if os.path.exists(candidate):
+                filepath = candidate
+
+        if filepath and os.path.exists(filepath):
+            with open(filepath, "rb") as f:
+                im_bytes = f.read()
+        else:
+            base = self.runner._base()
+            fn = target_img.get("filename", "")
+            subfolder = target_img.get("subfolder", "")
+            img_type = target_img.get("type", "output")
+            v_url = (
+                f"{base}/view?filename={urllib.parse.quote(fn)}"
+                f"&subfolder={urllib.parse.quote(subfolder)}"
+                f"&type={urllib.parse.quote(img_type)}"
+            )
+            try:
+                with urllib.request.urlopen(v_url, timeout=15) as r:
+                    im_bytes = r.read()
+            except Exception as e:
+                raise ComfyClientError(INTERNAL_ERROR, f"Failed to retrieve image data: {e}")
+
+        if not im_bytes:
+            raise ComfyClientError(INTERNAL_ERROR, "Could not load image data bytes")
+
+        reply = self.runner._push_bytes_to_chargenui(
+            item,
+            im_bytes,
+            output_format,
+            image_type=image_type,
+            filename=target_img.get("filename"),
+            seed=target_img.get("seed"),
+        )
+        if reply:
+            self.queue.mark_gallery_images_sent(key, [target_img.get("filename")])
+            self.notify_change()
+            return {
+                "ok": True,
+                "sent": True,
+                "key": key,
+                "filename": target_img.get("filename"),
+                "reply": reply,
+            }
+        else:
+            self.notify_change()
+            return {
+                "ok": False,
+                "sent": False,
+                "key": key,
+                "filename": target_img.get("filename"),
+                "error": "CharGenUI IPC socket offline or failed to attach image",
+            }
+
+    def method_send_to_character_gallery(self, params: Dict) -> Dict:
+        """Sends all or selected gallery images to CharGenUI's character gallery, skipping already sent images."""
+        key = params.get("id") or params.get("name")
+        filenames = params.get("filenames")
+        force = bool(params.get("force", False))
+        if not key:
+            raise ComfyClientError(INVALID_PARAMS, "'id' or 'name' is required")
+        item = self.queue.get(key)
+        if not item:
+            raise ComfyClientError(METHOD_NOT_FOUND, f"Prompt '{key}' not found")
+
+        gallery = list(item.get("gallery") or [])
+        if not gallery:
+            return {
+                "ok": True,
+                "sent_count": 0,
+                "already_sent_count": 0,
+                "message": "Gallery is empty",
+            }
+
+        # Filter targets
+        if filenames and isinstance(filenames, list):
+            target_set = set(filenames)
+            targets = [g for g in gallery if isinstance(g, dict) and g.get("filename") in target_set]
+        else:
+            targets = [g for g in gallery if isinstance(g, dict)]
+
+        to_send = []
+        already_sent = []
+        for g in targets:
+            if g.get("sentToCharacter") and not force:
+                already_sent.append(g.get("filename"))
+            else:
+                to_send.append(g)
+
+        if not to_send:
+            return {
+                "ok": True,
+                "sent_count": 0,
+                "already_sent_count": len(already_sent),
+                "skipped": already_sent,
+                "message": f"All {len(already_sent)} image(s) already sent to character gallery.",
+            }
+
+        output_format = self.settings.get().get("output_format", "png").lower()
+        sent_filenames = []
+        errors = []
+        out_dir = self.runner._output_dir()
+        base = self.runner._base()
+
+        for g in to_send:
+            fn = g.get("filename")
+            filepath = g.get("filepath")
+            if not filepath or not os.path.exists(filepath):
+                candidate = os.path.join(out_dir, fn or "")
+                if os.path.exists(candidate):
+                    filepath = candidate
+
+            im_bytes = None
+            if filepath and os.path.exists(filepath):
+                try:
+                    with open(filepath, "rb") as f:
+                        im_bytes = f.read()
+                except Exception as e:
+                    errors.append(f"{fn}: {e}")
+                    continue
+            else:
+                subfolder = g.get("subfolder", "")
+                img_type = g.get("type", "output")
+                v_url = (
+                    f"{base}/view?filename={urllib.parse.quote(fn)}"
+                    f"&subfolder={urllib.parse.quote(subfolder)}"
+                    f"&type={urllib.parse.quote(img_type)}"
+                )
+                try:
+                    with urllib.request.urlopen(v_url, timeout=15) as r:
+                        im_bytes = r.read()
+                except Exception as e:
+                    errors.append(f"{fn}: {e}")
+                    continue
+
+            if not im_bytes:
+                continue
+
+            reply = self.runner._push_bytes_to_chargenui(
+                item,
+                im_bytes,
+                output_format,
+                image_type="gallery",
+                filename=fn,
+                seed=g.get("seed"),
+            )
+            if reply:
+                sent_filenames.append(fn)
+            else:
+                errors.append(f"{fn}: CharGenUI offline or rejected")
+
+        if sent_filenames:
+            self.queue.mark_gallery_images_sent(key, sent_filenames)
+            self.notify_change()
+
+        return {
+            "ok": len(sent_filenames) > 0,
+            "sent_count": len(sent_filenames),
+            "already_sent_count": len(already_sent),
+            "sent_filenames": sent_filenames,
+            "skipped_filenames": already_sent,
+            "errors": errors,
+            "message": f"Sent {len(sent_filenames)} image(s) to character gallery ({len(already_sent)} skipped as already sent)",
+        }
 
     def method_dry_run_prompt(self, params: Dict) -> Dict:
         """Generates the exact ComfyUI or sd.cpp API payload JSON for a prompt without executing it."""

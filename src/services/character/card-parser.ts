@@ -139,7 +139,7 @@ export function characterToCardV3(char: RoleplayCharacter): TavernCardV3 {
         : [
             {
               type: "icon",
-              uri: "embedded://assets/icon.png",
+              uri: "embedded://assets/icon/image/main.png",
               name: "main",
               ext: "png",
             },

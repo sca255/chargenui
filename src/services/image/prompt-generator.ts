@@ -370,6 +370,14 @@ export async function extractVisualIdentityWithLLM(
   const desc = card.description || "";
   const deterministic = extractDeterministicTags(desc, charName);
 
+  const fallbackGenderNoun = deterministic.genderTag === "1boy" ? "young man" : deterministic.genderTag === "1girl" ? "young woman" : "character";
+  const fallbackAgeDesc = deterministic.ageLabel || deterministic.ageTag?.replace(/_/g, " ") || fallbackGenderNoun;
+  const fallbackHairStr = deterministic.hairTags.map((t) => t.replace(/_/g, " ")).join(", ");
+  const fallbackEyesStr = deterministic.eyeTags.map((t) => t.replace(/_/g, " ")).join(", ");
+  const fallbackBuildStr = deterministic.buildTags.map((t) => t.replace(/_/g, " ")).join(", ");
+  const fallbackClothStr = deterministic.clothingTags.map((t) => t.replace(/_/g, " ")).join(", ");
+  const fallbackNL = `A ${fallbackAgeDesc}${fallbackHairStr ? ` with ${fallbackHairStr} hair` : ""}${fallbackEyesStr ? ` and ${fallbackEyesStr} eyes` : ""}.${fallbackBuildStr ? ` Slender or ${fallbackBuildStr} physique.` : ""}${fallbackClothStr ? ` Dressed in ${fallbackClothStr}.` : ""}`.trim();
+
   const fallbackIdentity: VisualIdentity = {
     gender: deterministic.genderTag || "1girl",
     age: deterministic.ageLabel || (deterministic.ageTag ? deterministic.ageTag.replace(/_/g, " ") : "Adult"),
@@ -387,6 +395,7 @@ export async function extractVisualIdentityWithLLM(
       ...deterministic.buildTags,
       ...deterministic.clothingTags,
     ].filter(Boolean),
+    natural_language: fallbackNL,
   };
 
   if (!provider) {
@@ -432,7 +441,8 @@ CRITICAL EXTRACTION RULES:
   "features": "comma-separated distinctive facial/body features, e.g. wrinkles, pale_skin, fangs, glasses",
   "build": "comma-separated body build tags, e.g. slender, petite or muscular, broad_shoulders",
   "clothing": "signature outfit / aesthetic palette tags, e.g. gothic_dress, choker, black_attire",
-  "tags": ["1girl", "elderly_woman", "wrinkles", "silver_hair", "long_hair", "twin_braids", "crimson_eyes", "fangs", "pale_skin", "gothic_dress"]
+  "tags": ["1girl", "elderly_woman", "wrinkles", "silver_hair", "long_hair", "twin_braids", "crimson_eyes", "fangs", "pale_skin", "gothic_dress"],
+  "natural_language": "2-3 continuous descriptive sentences depicting the character's exact physical appearance, faithful age/maturity, hair, eyes, facial features, build, and signature outfit (e.g. 'A 19-year-old noblewoman with long silver hair styled in twin braids and piercing crimson eyes. She has a slender build and pale porcelain skin, dressed in an ornate black gothic dress accented with silver lace.'). Essential for hybrid text encoders (Qwen3 / CircleStone Anima / Flux)."
 }`;
 
     const messages = [
@@ -461,6 +471,7 @@ CRITICAL EXTRACTION RULES:
         build: typeof raw.build === "string" && raw.build.trim() ? raw.build.trim() : fallbackIdentity.build,
         clothing: typeof raw.clothing === "string" && raw.clothing.trim() ? raw.clothing.trim() : fallbackIdentity.clothing,
         tags: rawTags.length > 0 ? rawTags : fallbackIdentity.tags,
+        natural_language: typeof raw.natural_language === "string" && raw.natural_language.trim() ? raw.natural_language.trim() : fallbackIdentity.natural_language,
       };
       return result;
     }
@@ -534,6 +545,7 @@ ${extVisual.age ? `- Apparent Age & Life Stage: ${extVisual.age} (CRITICAL: Pres
 - Distinctive Traits: ${extVisual.features || "none specified"}
 - Signature Wardrobe / Palette: ${extVisual.clothing || "as described"}
 - Canonical Identity Tags: ${lockedIdentityTags.join(", ")}
+${extVisual.natural_language ? `- Canonical Natural Language Visual Description: ${extVisual.natural_language}` : ""}
 `;
   } else {
     // Extract deterministic visual tags as the locked character identity anchor
@@ -558,6 +570,7 @@ ${visualTags.ageLabel ? `- Apparent Age & Life Stage: ${visualTags.ageLabel} (CR
 - Distinctive Traits: ${visualTags.featureTags.map((t) => t.replace(/_/g, " ")).join(", ") || "none specified"}
 - Signature Wardrobe / Palette: ${visualTags.clothingTags.map((t) => t.replace(/_/g, " ")).join(", ") || "as described"}
 - Canonical Identity Tags: ${lockedIdentityTags.join(", ")}
+- Canonical Natural Language Appearance: A ${visualTags.ageLabel || (visualTags.genderTag === "1boy" ? "young man" : "young woman")}${visualTags.hairTags.length ? ` with ${visualTags.hairTags.map((t) => t.replace(/_/g, " ")).join(", ")} hair` : ""}${visualTags.eyeTags.length ? ` and ${visualTags.eyeTags.map((t) => t.replace(/_/g, " ")).join(", ")} eyes` : ""}.${visualTags.clothingTags.length ? ` Dressed in ${visualTags.clothingTags.map((t) => t.replace(/_/g, " ")).join(", ")}.` : ""}
 `;
   }
 
@@ -647,13 +660,23 @@ ${intentDirective}
 
 ${modelGuidance}
 
-${imgGenConfig.tagRules ? `\nTAG CONVENTIONS & QUALITY RULES:\n${imgGenConfig.tagRules}\n` : ""}
+${(targetModel === "illustrious" || targetModel === "pony" || targetModel === "sdxl") && imgGenConfig.tagRules ? `\nTAG CONVENTIONS & QUALITY RULES:\n${imgGenConfig.tagRules}\n` : ""}
 
 INSTRUCTIONS:
-1. MANDATORY AGE & CHARACTER CONSISTENCY: Faithfully capture {{char}}'s true age and life stage. If {{char}} is an elderly woman or grandmother, depict an authentic elderly woman with visible wrinkles, senior facial structure, and mature posture—NEVER de-age them into a 20-something. If middle-aged/mature, depict an authentically mature adult. Ensure {{char}}'s physical identity (hair, eyes, face, body build, traits) is completely locked and identical across all image purposes. A greeting scene MUST depict the exact same character as their avatar.
+1. MANDATORY AGE & CHARACTER CONSISTENCY: Faithfully capture {{char}}'s true age and life stage. If {{char}} is an elderly woman or grandmother, depict an authentic elderly woman with visible wrinkles, senior facial structure, and mature posture—NEVER de-age them into a 20-something. If middle-aged/mature, depict an authentically mature adult. If young adult or teenager (e.g. 19 years old), reflect their exact age faithfully in the description or composition. Ensure {{char}}'s physical identity (hair, eyes, face, body build, traits) is completely locked and identical across all image purposes. A greeting scene MUST depict the exact same character as their avatar.
 2. For avatars, keep default profile pictures clean and normal unless explicitly steered.
 3. For greeting scenes, preserve the character's exact appearance while illustrating the location, lighting, pose, and active situation from the opening greeting.
-4. For booru/danbooru models (Illustrious, Pony), ALWAYS include the core character visual tags (${lockedIdentityTags.join(", ")}) in the prompt.
+4. MODEL-SPECIFIC PROMPT FORMAT:
+${
+  targetModel === "anima"
+    ? `   - CircleStone Anima (Cosmos 2B / Qwen3 Hybrid): You MUST produce a HYBRID prompt combining Danbooru tags AND natural language prose.
+       1. Start with Danbooru tags for core identity (${lockedIdentityTags.join(", ")}).
+       2. Follow with descriptive natural language sentences capturing the character's visual identity (${extVisual?.natural_language || "as described in the visual identity"}), active pose, environment, lighting, and faithful age/maturity details (e.g. '19-year-old young noblewoman').
+       3. NEVER return tags only! A valid prompt for Anima requires both Danbooru anchor tags AND descriptive natural language prose to activate the Qwen3 text encoder.`
+    : targetModel === "flux"
+    ? `   - FLUX.1 / SD 3.5: Write rich, continuous natural language prose. Do NOT use Danbooru comma tags or tag salads.`
+    : `   - Booru / Danbooru models (Illustrious, Pony, SDXL): ALWAYS include the core character visual tags (${lockedIdentityTags.join(", ")}) in standard comma-separated format.`
+}
 5. Output STRICT JSON:
 {
   "prompt": "Optimized prompt for target model",
@@ -735,6 +758,7 @@ function fallbackPrompt(
   portraitIntent: PortraitIntent,
   imagePurpose: ImagePromptPurpose = "avatar"
 ): string {
+  const isNsfw = !!request.nsfw;
   const name = request.character.name || "Character";
   const desc = request.character.description || "";
   const extVisual = (request.character.extensions?.visual_identity || (request.character as any).data?.extensions?.visual_identity) as Partial<VisualIdentity> | undefined;
@@ -793,9 +817,13 @@ function fallbackPrompt(
       ...visual.clothingTags,
     ].filter(Boolean);
 
+    const nlDesc = extVisual?.natural_language?.trim()
+      ? extVisual.natural_language.trim()
+      : `A ${visual.ageLabel || "young"} character with ${visual.hairTags.map((t) => t.replace(/_/g, " ")).join(", ") || "signature hair"} and ${visual.eyeTags.map((t) => t.replace(/_/g, " ")).join(", ") || "expressive eyes"}.${visual.clothingTags.length ? ` Dressed in ${visual.clothingTags.map((t) => t.replace(/_/g, " ")).join(", ")}.` : ""}`;
+
     const sceneDesc = imagePurpose === "greeting" || imagePurpose === "greeting_bg" || imagePurpose === "scenario_avatar"
-      ? `${greetingSnippet}, atmospheric background, vivid anime lighting`
-      : "anime illustration, expressive face, clean composition";
+      ? `${nlDesc} Depicted in ${greetingSnippet}, featuring atmospheric anime lighting and cinematic composition.`
+      : `${nlDesc} Beautiful anime digital illustration with expressive features and delicate studio lighting.`;
 
     return `${tagParts.join(", ")}, ${sceneDesc}`;
   }

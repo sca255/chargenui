@@ -70,6 +70,7 @@ ApplicationWindow {
     property int repeatTotal: 0
     property var runSeed: null
     property var selectedGalleryItem: null
+    property var gallerySelectedFilenames: ({})
     property string trackedStatus: ""
     property int trackedOutputs: 0
 
@@ -337,6 +338,40 @@ ApplicationWindow {
         repeatTotal = res.repeatTotal || 0
         trackedStatus = runStatus
         trackedOutputs = (runGallery ? runGallery.length : 0)
+
+        if (runGallery && runGallery.length > 0) {
+            var found = false
+            if (selectedGalleryItem && selectedGalleryItem.filename) {
+                for (var i = 0; i < runGallery.length; i++) {
+                    if (runGallery[i] && runGallery[i].filename === selectedGalleryItem.filename) {
+                        selectedGalleryItem = runGallery[i]
+                        found = true
+                        break
+                    }
+                }
+            }
+            if (!found) {
+                selectedGalleryItem = runGallery[runGallery.length - 1]
+            }
+        } else {
+            selectedGalleryItem = null
+        }
+
+        if (root.gallerySelectedFilenames && runGallery) {
+            var validMap = {}
+            var fnSet = {}
+            for (var gIdx = 0; gIdx < runGallery.length; gIdx++) {
+                if (runGallery[gIdx] && runGallery[gIdx].filename) {
+                    fnSet[runGallery[gIdx].filename] = true
+                }
+            }
+            for (var sFn in root.gallerySelectedFilenames) {
+                if (root.gallerySelectedFilenames[sFn] && fnSet[sFn]) {
+                    validMap[sFn] = true
+                }
+            }
+            root.gallerySelectedFilenames = validMap
+        }
     }
 
     function reloadRunInfo() {
@@ -445,6 +480,107 @@ ApplicationWindow {
         rpc("delete_gallery_image", { id: root.selectedId, filename: filename }, function() {
             reloadRunInfo()
             setStatus("Removed image from gallery", false)
+        })
+    }
+
+    function sendGalleryImage(filename) {
+        if (!root.selectedId) {
+            setStatus("No prompt selected to send image", true)
+            return
+        }
+        setStatus("Sending image to CharGenUI...", false)
+        rpc("send_gallery_image", { id: root.selectedId, filename: filename }, function(res) {
+            reloadRunInfo()
+            if (res && res.sent) {
+                setStatus("✓ Image sent to CharGenUI (" + (res.filename || "") + ")", false)
+            } else if (res && res.error) {
+                setStatus("Failed to send image: " + res.error, true)
+            } else {
+                setStatus("CharGenUI IPC socket offline or failed to attach image", true)
+            }
+        })
+    }
+
+    function selectedGalleryCount() {
+        var count = 0
+        if (!root.gallerySelectedFilenames) return 0
+        for (var k in root.gallerySelectedFilenames) {
+            if (root.gallerySelectedFilenames[k]) count++
+        }
+        return count
+    }
+
+    function getSelectedGalleryFilenames() {
+        var res = []
+        if (!root.gallerySelectedFilenames) return res
+        for (var k in root.gallerySelectedFilenames) {
+            if (root.gallerySelectedFilenames[k]) res.push(k)
+        }
+        return res
+    }
+
+    function isGallerySelected(fn) {
+        if (!fn) return false
+        return !!(root.gallerySelectedFilenames && root.gallerySelectedFilenames[fn])
+    }
+
+    function toggleGallerySelect(fn) {
+        if (!fn) return
+        var cur = Object.assign({}, root.gallerySelectedFilenames)
+        if (cur[fn]) {
+            delete cur[fn]
+        } else {
+            cur[fn] = true
+        }
+        root.gallerySelectedFilenames = cur
+    }
+
+    function selectAllGallery() {
+        var map = {}
+        if (root.runGallery) {
+            for (var i = 0; i < root.runGallery.length; i++) {
+                var fn = root.runGallery[i].filename
+                if (fn) map[fn] = true
+            }
+        }
+        root.gallerySelectedFilenames = map
+    }
+
+    function clearGallerySelection() {
+        root.gallerySelectedFilenames = ({})
+    }
+
+    function unsentGalleryCount() {
+        if (!root.runGallery) return 0
+        var count = 0
+        for (var i = 0; i < root.runGallery.length; i++) {
+            if (!root.runGallery[i].sentToCharacter) count++
+        }
+        return count
+    }
+
+    function sendToCharacterGallery(filenames) {
+        if (!root.selectedId) {
+            setStatus("No prompt selected", true)
+            return
+        }
+        var targetList = filenames
+        if (!targetList && root.selectedGalleryCount() > 0) {
+            targetList = root.getSelectedGalleryFilenames()
+        }
+        setStatus("Sending image(s) to character gallery...", false)
+        rpc("send_to_character_gallery", { id: root.selectedId, filenames: targetList, force: false }, function(res) {
+            reloadRunInfo()
+            if (res && res.sent_count > 0) {
+                setStatus("✓ Sent " + res.sent_count + " image(s) to character gallery" + (res.already_sent_count ? (" (" + res.already_sent_count + " already sent)") : ""), false)
+                clearGallerySelection()
+            } else if (res && res.already_sent_count > 0 && res.sent_count === 0) {
+                setStatus("All selected image(s) have already been sent to character gallery", false)
+            } else if (res && res.error) {
+                setStatus("Failed: " + res.error, true)
+            } else {
+                setStatus(res && res.message ? res.message : "CharGenUI offline or unable to attach image(s)", true)
+            }
         })
     }
 
@@ -1085,6 +1221,40 @@ ApplicationWindow {
                     color: "#6ee7b7"
                     font.bold: true
                     font.pixelSize: 11
+                }
+
+                Label {
+                    visible: !!(root.selectedGalleryItem && root.selectedGalleryItem.sentToCharacter)
+                    text: "✓ In Card Gallery"
+                    color: "#6ee7b7"
+                    font.bold: true
+                    font.pixelSize: 11
+                }
+
+                Button {
+                    text: "🖼️ Add to Card Gallery"
+                    flat: true
+                    font.pixelSize: 11
+                    font.bold: true
+                    Material.foreground: "#a78bfa"
+                    onClicked: {
+                        if (root.selectedGalleryItem && root.selectedGalleryItem.filename) {
+                            root.sendToCharacterGallery([root.selectedGalleryItem.filename])
+                        }
+                    }
+                }
+
+                Button {
+                    text: "📤 Set as Avatar"
+                    flat: true
+                    font.pixelSize: 11
+                    font.bold: true
+                    Material.foreground: "#38bdf8"
+                    onClicked: {
+                        if (root.selectedGalleryItem && root.selectedGalleryItem.filename) {
+                            root.sendGalleryImage(root.selectedGalleryItem.filename)
+                        }
+                    }
                 }
 
                 Button {
@@ -2395,6 +2565,64 @@ ApplicationWindow {
                             }
 
                             Button {
+                                text: {
+                                    var sel = root.selectedGalleryCount()
+                                    if (sel > 0) return "🖼️ Send Selected (" + sel + ") to Card Gallery"
+                                    var unsent = root.unsentGalleryCount()
+                                    if (unsent > 0) return "🖼️ Send All Unsent (" + unsent + ") to Card Gallery"
+                                    return "🖼️ Send All to Card Gallery"
+                                }
+                                flat: true
+                                font.pixelSize: 11
+                                font.bold: true
+                                Material.foreground: "#a78bfa"
+                                enabled: root.runGallery && root.runGallery.length > 0
+                                ToolTip.visible: hovered
+                                ToolTip.text: {
+                                    var sel = root.selectedGalleryCount()
+                                    if (sel > 0) return "Send " + sel + " selected image(s) to the active character's gallery in CharGenUI (skips already-sent images)"
+                                    return "Send all unsent images to the active character's gallery (skips already-sent images)"
+                                }
+                                onClicked: {
+                                    if (root.selectedGalleryCount() > 0) {
+                                        root.sendToCharacterGallery(root.getSelectedGalleryFilenames())
+                                    } else {
+                                        root.sendToCharacterGallery(null)
+                                    }
+                                }
+                            }
+
+                            Button {
+                                visible: root.selectedGalleryCount() > 0
+                                text: "Clear Selection"
+                                flat: true
+                                font.pixelSize: 10
+                                Material.foreground: root.muted
+                                onClicked: root.clearGallerySelection()
+                            }
+
+                            Button {
+                                text: "📤 Set Avatar"
+                                flat: true
+                                font.pixelSize: 11
+                                font.bold: true
+                                Material.foreground: "#38bdf8"
+                                enabled: root.runGallery && root.runGallery.length > 0
+                                ToolTip.visible: hovered
+                                ToolTip.text: (root.selectedGalleryItem && root.selectedGalleryItem.filename)
+                                              ? ("Set selected image (" + root.selectedGalleryItem.filename + ") as character avatar")
+                                              : "Set image as character avatar"
+                                onClicked: {
+                                    var fn = (root.selectedGalleryItem && root.selectedGalleryItem.filename)
+                                             ? root.selectedGalleryItem.filename
+                                             : (root.runGallery && root.runGallery.length ? root.runGallery[root.runGallery.length - 1].filename : "")
+                                    if (fn) {
+                                        root.sendGalleryImage(fn)
+                                    }
+                                }
+                            }
+
+                            Button {
                                 text: "▶ 2x"
                                 flat: true
                                 font.pixelSize: 11
@@ -2451,13 +2679,15 @@ ApplicationWindow {
 
                                 readonly property bool isHovered: cardMouseArea.containsMouse
                                 readonly property var itemData: modelData
+                                readonly property bool isMultiSelected: root.isGallerySelected(itemData ? itemData.filename : "")
+                                readonly property bool isSelected: cardDelegate.isMultiSelected || (root.selectedGalleryItem && itemData && (root.selectedGalleryItem.filename === itemData.filename))
 
                                 Rectangle {
                                     anchors.fill: parent
-                                    color: cardDelegate.isHovered ? root.panel : root.panelAlt
+                                    color: cardDelegate.isMultiSelected ? "#2e1065" : (cardDelegate.isSelected ? "#1e293b" : (cardDelegate.isHovered ? root.panel : root.panelAlt))
                                     radius: 8
-                                    border.color: cardDelegate.isHovered ? root.accent : root.line
-                                    border.width: cardDelegate.isHovered ? 2 : 1
+                                    border.color: cardDelegate.isMultiSelected ? "#a78bfa" : (cardDelegate.isSelected ? "#38bdf8" : (cardDelegate.isHovered ? root.accent : root.line))
+                                    border.width: (cardDelegate.isMultiSelected || cardDelegate.isSelected || cardDelegate.isHovered) ? 2 : 1
 
                                     Image {
                                         id: thumbImg
@@ -2472,6 +2702,7 @@ ApplicationWindow {
 
                                     // Top-left index badge
                                     Rectangle {
+                                        id: idxBadge
                                         anchors.top: parent.top
                                         anchors.left: parent.left
                                         anchors.margins: 8
@@ -2488,6 +2719,31 @@ ApplicationWindow {
                                             color: "#ffffff"
                                         }
                                     }
+
+                                    // Top-left "In Card" sent status badge
+                                    Rectangle {
+                                        visible: !!(itemData && itemData.sentToCharacter)
+                                        anchors.top: parent.top
+                                        anchors.left: idxBadge.right
+                                        anchors.leftMargin: 6
+                                        anchors.topMargin: 8
+                                        width: sentBadgeText.implicitWidth + 10
+                                        height: 20
+                                        radius: 4
+                                        color: "#064e3b"
+                                        border.color: "#10b981"
+                                        border.width: 1
+                                        Label {
+                                            id: sentBadgeText
+                                            anchors.centerIn: parent
+                                            text: "✓ In Card"
+                                            font.pixelSize: 9
+                                            font.bold: true
+                                            color: "#6ee7b7"
+                                        }
+                                    }
+
+
 
                                     // Bottom metadata bar
                                     Rectangle {
@@ -2510,6 +2766,32 @@ ApplicationWindow {
                                                 font.pixelSize: 11
                                                 Layout.fillWidth: true
                                                 elide: Text.ElideRight
+                                            }
+
+                                            ToolButton {
+                                                text: "🖼️"
+                                                font.pixelSize: 12
+                                                ToolTip.visible: hovered
+                                                ToolTip.text: (itemData && itemData.sentToCharacter) ? "Already in Character Gallery (click to resend)" : "Add to Character Gallery"
+                                                onClicked: {
+                                                    root.selectedGalleryItem = itemData
+                                                    if (itemData && itemData.filename) {
+                                                        root.sendToCharacterGallery([itemData.filename])
+                                                    }
+                                                }
+                                            }
+
+                                            ToolButton {
+                                                text: "📤"
+                                                font.pixelSize: 12
+                                                ToolTip.visible: hovered
+                                                ToolTip.text: "Set as Character Avatar"
+                                                onClicked: {
+                                                    root.selectedGalleryItem = itemData
+                                                    if (itemData && itemData.filename) {
+                                                        root.sendGalleryImage(itemData.filename)
+                                                    }
+                                                }
                                             }
 
                                             ToolButton {
@@ -2538,6 +2820,14 @@ ApplicationWindow {
                                         anchors.fill: parent
                                         hoverEnabled: true
                                         onClicked: {
+                                            root.selectedGalleryItem = itemData
+                                            if (mouse.modifiers & Qt.ControlModifier) {
+                                                if (itemData && itemData.filename) {
+                                                    root.toggleGallerySelect(itemData.filename)
+                                                }
+                                            }
+                                        }
+                                        onDoubleClicked: {
                                             root.selectedGalleryItem = itemData
                                             galleryLightbox.open()
                                         }

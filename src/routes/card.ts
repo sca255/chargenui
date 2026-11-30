@@ -71,21 +71,33 @@ export const cardRoutes: RequestHandler[] = [
     method: "POST",
     path: "/api/export-charx",
     handler: async (req) => {
-      const body = (await req.json().catch(() => ({})))  as { character: RoleplayCharacter; avatarDataUrl?: string };
-      let avatarPngBytes: Uint8Array | undefined;
-      const avatarUrl = body.avatarDataUrl || body.character.avatar;
-      if (avatarUrl && avatarUrl.startsWith("data:image/png;base64,")) {
-        const b64 = avatarUrl.replace(/^data:image\/png;base64,/, "");
-        avatarPngBytes = new Uint8Array(Buffer.Buffer.from(b64, "base64"));
-      } else {
-        avatarPngBytes = generateProceduralPngAvatar(body.character);
+      const body = (await req.json().catch(() => ({}))) as { character: RoleplayCharacter; avatarDataUrl?: string };
+      let avatarBytes: Uint8Array | undefined;
+      let avatarExt: string | undefined;
+
+      const avatarUrl = body.avatarDataUrl || body.character?.avatar;
+      if (avatarUrl && typeof avatarUrl === "string") {
+        if (avatarUrl.startsWith("data:image/")) {
+          const match = avatarUrl.match(/^data:image\/([a-zA-Z0-9.-]+);base64,(.*)$/s);
+          if (match) {
+            avatarExt = match[1].replace("jpeg", "jpg").toLowerCase();
+            avatarBytes = new Uint8Array(Buffer.Buffer.from(match[2], "base64"));
+          }
+        } else if (!avatarUrl.includes("://") && /^[A-Za-z0-9+/=]+$/.test(avatarUrl.trim())) {
+          avatarBytes = new Uint8Array(Buffer.Buffer.from(avatarUrl.trim(), "base64"));
+        }
       }
 
-      const charxZip = createCharxArchive(body.character, avatarPngBytes);
+      if (!avatarBytes && body.character) {
+        avatarBytes = generateProceduralPngAvatar(body.character);
+        avatarExt = "png";
+      }
+
+      const charxZip = createCharxArchive(body.character, avatarBytes, avatarExt);
       return new Response(charxZip as unknown as BodyInit, {
         headers: {
           "Content-Type": "application/octet-stream",
-          "Content-Disposition": `attachment; filename="${encodeURIComponent(body.character.name || "character")}.charx"`,
+          "Content-Disposition": `attachment; filename="${encodeURIComponent(body.character?.name || "character")}.charx"`,
         },
       });
     },

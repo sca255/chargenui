@@ -204,6 +204,7 @@ async function submitWeaverForge() {
       try {
         const qObj = state.weaverInterview?.questions?.find((q) => q.id === ans.questionId);
         const checkRes = await apiPost("/api/weaver/check-answer", {
+          concept: el.genConcept?.value?.trim() || "",
           question: ans.question,
           category: ans.category,
           userAnswer: ans.selectedAnswer,

@@ -43,9 +43,18 @@ export const cardsRoutes: RequestHandler[] = [
 
       const clean = b64.includes(",") ? b64.slice(b64.indexOf(",") + 1) : b64;
       const rawBuf = Buffer.from(clean, "base64");
+      let mime = "image/png";
+      if (b64.startsWith("data:image/")) {
+        const mimeMatch = b64.match(/^data:(image\/[a-zA-Z0-9.-]+);base64,/);
+        if (mimeMatch) mime = mimeMatch[1];
+      } else {
+        if (rawBuf.length >= 12 && rawBuf.subarray(4, 8).toString("ascii") === "ftyp") mime = "image/avif";
+        else if (rawBuf.length >= 12 && rawBuf.subarray(0, 4).toString("ascii") === "RIFF") mime = "image/webp";
+        else if (rawBuf.length >= 3 && rawBuf[0] === 0xFF && rawBuf[1] === 0xD8) mime = "image/jpeg";
+      }
       return new Response(rawBuf, {
         headers: {
-          "Content-Type": "image/png",
+          "Content-Type": mime,
           "Cache-Control": "public, max-age=3600"
         }
       });

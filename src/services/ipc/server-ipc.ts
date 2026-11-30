@@ -343,7 +343,7 @@ class ServerIpcManager {
         case "attach_generated_image": {
           const queueId = payload.queueId || payload.id || payload.name;
           let imgData = payload.imageDataUrl || payload.dataUrl || payload.avatarDataUrl || payload.image;
-          const imgType = payload.imageType || payload.imagePurpose || (payload.purpose === "greeting_bg" ? "greeting_bg" : payload.purpose === "greeting" ? "greeting" : "avatar");
+          const imgType = payload.imageType || payload.imagePurpose || (payload.purpose === "greeting_bg" ? "greeting_bg" : payload.purpose === "greeting" ? "greeting" : payload.purpose === "gallery" || payload.purpose === "character_gallery" ? "gallery" : "avatar");
           const targetCharId = payload.characterId;
           let greetingIndex = typeof payload.greetingIndex === "number" ? payload.greetingIndex : undefined;
 
@@ -374,8 +374,12 @@ class ServerIpcManager {
             greetingIndex = 0;
           }
 
-          // If activeCharacter matches or was specified, update it directly too
-          if (this.activeCharacter) {
+          // Only update activeCharacter if this image targets it:
+          // Check explicit targetCharId or attached queue item's characterId
+          const queueCharId = targetCharId || attached?.characterId;
+          const isTargetMatch = !queueCharId || (this.activeCharacter && this.activeCharacter.id === queueCharId);
+
+          if (this.activeCharacter && isTargetMatch) {
             if (!this.activeCharacter.extensions) this.activeCharacter.extensions = {};
             if (imgType === "greeting_bg") {
               (this.activeCharacter as any).chat_background = imgData;
@@ -459,6 +463,31 @@ class ServerIpcManager {
                   createdAt: new Date().toISOString(),
                 });
               }
+            } else if (imgType === "gallery" || imgType === "character_gallery") {
+              if (!this.activeCharacter.extensions) this.activeCharacter.extensions = {};
+              if (!Array.isArray(this.activeCharacter.extensions.gallery)) {
+                this.activeCharacter.extensions.gallery = [];
+              }
+              const gNum = this.activeCharacter.extensions.gallery.length + 1;
+              const assetName = payload.filename || payload.assetName || `gallery_image-${gNum}`;
+              const alreadyExists = this.activeCharacter.extensions.gallery.some(
+                (g: any) => g.dataUrl === imgData || (payload.filename && g.filename === payload.filename)
+              );
+              if (!alreadyExists) {
+                this.activeCharacter.extensions.gallery.push({
+                  id: `gal_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+                  name: assetName,
+                  filename: payload.filename || "",
+                  dataUrl: imgData,
+                  type: "scene",
+                  seed: payload.seed,
+                  createdAt: new Date().toISOString(),
+                });
+              }
+              if ((this.activeCharacter as any).data) {
+                if (!(this.activeCharacter as any).data.extensions) (this.activeCharacter as any).data.extensions = {};
+                (this.activeCharacter as any).data.extensions.gallery = this.activeCharacter.extensions.gallery;
+              }
             } else if (imgType === "expression" || imgType === "emotion") {
               // Expression Forge or ComfyClient expression sprite sheet / emotion sprite
               const exprKey = (queueId || payload.name || "expression")
@@ -528,12 +557,15 @@ class ServerIpcManager {
             characterId: this.activeCharacter?.id || targetCharId,
             imageDataUrl: imgData,
             greetingIndex,
+            filename: payload.filename,
+            seed: payload.seed,
           });
 
           reply("image:attach_success", {
             queueId,
             imageType: imgType,
             greetingIndex,
+            filename: payload.filename,
             updatedActiveCard: Boolean(this.activeCharacter),
           });
           break;
@@ -769,6 +801,11 @@ class ServerIpcManager {
     const defaultPath = path.join(os.tmpdir(), "chargenui-ipc.sock");
     const socketPath = customSocketPath || process.env.CHARGEN_IPC_SOCKET || defaultPath;
     this.socketPath = socketPath;
+
+    // Ensure socket directory exists
+    try {
+      fs.mkdirSync(path.dirname(socketPath), { recursive: true });
+    } catch {}
 
     // Unlink old socket file if it exists
     try {

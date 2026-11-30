@@ -43,10 +43,8 @@ from pipeline import (
 import prompt_presets
 from era_agent_harness import configure_logging
 from media_utils import load_media_payload, extract_fallback_keyframes, is_video_file, is_image_file
-from procedural_engine import (
-    HISTORICAL_ERAS
-)
 from eras_data import (
+    HISTORICAL_ERAS,
     search_eras_semantic,
     load_user_eras,
     save_user_era,
@@ -59,6 +57,18 @@ from eras_data import (
     validate_era_compliance,
     get_era_categories,
     search_era_categories
+)
+from traits_data import (
+    get_all_traits,
+    load_user_traits,
+    save_user_trait,
+    delete_user_trait,
+    toggle_trait,
+    resolve_traits_guidance,
+    get_trait_info,
+    check_preset_migration_candidates,
+    migrate_preset_traits,
+    clean_unused_preset_traits
 )
 
 HISTORY_FILE = Path(__file__).parent / "history.json"
@@ -221,6 +231,9 @@ class Backend(QObject):
     # Prompt Presets Signals
     activePromptPresetChanged = Signal(str)
     promptPresetsChanged = Signal()
+
+    # Dynamic & Correction Traits Signals
+    traitsUpdated = Signal()
 
     def __init__(self):
         super().__init__()
@@ -867,8 +880,9 @@ class Backend(QObject):
     @Slot(str)
     @Slot(str, str)
     @Slot(str, str, str)
-    def generateStoryArc(self, idea_json: str, rough_story_hint: str = "", min_acts_str: str = "3"):
-        """Generates a narrative story arc trajectory from character dossier with optional rough story guidance and minimum act count."""
+    @Slot(str, str, str, str)
+    def generateStoryArc(self, idea_json: str, rough_story_hint: str = "", min_acts_str: str = "3", traits_json: str = ""):
+        """Generates a narrative story arc trajectory from character dossier with optional rough story guidance, minimum act count, and active traits."""
         try:
             min_acts = max(1, int(min_acts_str))
         except (ValueError, TypeError):
@@ -883,7 +897,12 @@ class Backend(QObject):
         def _worker():
             try:
                 char_data = json.loads(idea_json) if idea_json else {}
-                arc = self._pipeline.generate_story_arc(char_data, rough_story_hint=rough_story_hint, min_acts=min_acts)
+                arc = self._pipeline.generate_story_arc(
+                    char_data,
+                    rough_story_hint=rough_story_hint,
+                    min_acts=min_acts,
+                    traits=traits_json if traits_json else None
+                )
                 self.storyArcReceived.emit(arc)
                 self.generationFinished.emit(True, "")
             except Exception as e:
@@ -1016,6 +1035,110 @@ class Backend(QObject):
         else:
             self.toast.emit("⚠️ Could not delete era template.")
         return success
+
+    # ==========================================
+    # TRAIT SYSTEM & USER TRAITS SLOTS
+    # ==========================================
+    @Slot(result=str)
+    def getAllTraitsJson(self) -> str:
+        """Returns JSON array of all traits (built-in + user custom) with full metadata."""
+        all_t = get_all_traits(include_user=True)
+        return json.dumps(list(all_t.values()), ensure_ascii=False)
+
+    @Slot(result=str)
+    def getUserTraitsJson(self) -> str:
+        """Returns JSON array of custom user-created traits from ../data/user_traits.json."""
+        user_t = load_user_traits()
+        return json.dumps(list(user_t.values()), ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def saveUserTrait(self, trait_json: str) -> str:
+        """Saves a custom user trait from JSON persistently into ../data/user_traits.json."""
+        try:
+            data = json.loads(trait_json)
+            saved = save_user_trait(data)
+            self.traitsUpdated.emit()
+            self.toast.emit(f"✅ Saved custom trait: {saved.get('name', 'Trait')}")
+            return json.dumps(saved, ensure_ascii=False)
+        except Exception as e:
+            self.toast.emit(f"⚠️ Error saving custom trait: {e}")
+            return ""
+
+    @Slot(str, result=bool)
+    def deleteUserTrait(self, trait_id: str) -> bool:
+        """Deletes a custom user trait by ID."""
+        success = delete_user_trait(trait_id)
+        if success:
+            self.traitsUpdated.emit()
+            self.toast.emit("🗑️ Custom trait deleted.")
+        else:
+            self.toast.emit("⚠️ Could not delete trait.")
+        return success
+
+    @Slot(result=str)
+    def reloadUserTraits(self) -> str:
+        """Re-scans user traits from ../data/user_traits.json and emits traitsUpdated."""
+        user_t = load_user_traits()
+        self.traitsUpdated.emit()
+        self.toast.emit(f"🔄 Reloaded {len(user_t)} custom traits from ../data/user_traits.json")
+        return json.dumps(list(user_t.values()), ensure_ascii=False)
+
+    @Slot(str, str, result=str)
+    def toggleTraitSelection(self, active_json: str, target_trait_id: str) -> str:
+        """Toggles trait on/off with automatic mutual exclusivity enforcement."""
+        try:
+            active = json.loads(active_json) if active_json else []
+            if not isinstance(active, list):
+                active = []
+        except Exception:
+            active = []
+
+        new_active = toggle_trait(active, target_trait_id)
+        return json.dumps(new_active, ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def resolveTraitsGuidanceJson(self, trait_ids_json: str) -> str:
+        """Returns synthesized prompt guidance for active traits."""
+        try:
+            t_ids = json.loads(trait_ids_json) if trait_ids_json else []
+        except Exception:
+            t_ids = []
+        guidance, _ = resolve_traits_guidance(t_ids)
+        return guidance
+
+    @Slot(result=str)
+    @Slot(str, result=str)
+    def getPresetMigrationCandidatesJson(self, preset_id: str = "") -> str:
+        """Checks for presets containing legacy custom trait prompts differing from defaults."""
+        candidates = check_preset_migration_candidates(preset_id if preset_id else None)
+        return json.dumps(candidates, ensure_ascii=False)
+
+    @Slot(str, result=str)
+    def migratePresetTraits(self, preset_id: str) -> str:
+        """Migrates legacy custom trait prompts from preset into ../data/ideagen/traits.json."""
+        try:
+            res = migrate_preset_traits(preset_id)
+            self.traitsUpdated.emit()
+            self.promptPresetsChanged.emit()
+            self.toast.emit(res.get("message", "Migration complete."))
+            return json.dumps(res, ensure_ascii=False)
+        except Exception as e:
+            err_msg = f"Migration failed: {e}"
+            self.toast.emit(f"⚠️ {err_msg}")
+            return json.dumps({"success": False, "error": str(e)})
+
+    @Slot(result=bool)
+    @Slot(str, result=bool)
+    def cleanPresetTraits(self, preset_id: str = "") -> bool:
+        """Removes unused legacy trait guidance from preset without migration."""
+        try:
+            success = clean_unused_preset_traits(preset_id if preset_id else None)
+            self.promptPresetsChanged.emit()
+            self.toast.emit("🧹 Cleaned legacy trait data from presets.")
+            return success
+        except Exception as e:
+            self.toast.emit(f"⚠️ Error cleaning presets: {e}")
+            return False
 
     @Slot(str, result=str)
     def getEraByIdJson(self, era_id: str) -> str:

@@ -55,7 +55,6 @@ def get_default_presets() -> Dict[str, Dict[str, Any]]:
             "household_scene_prompt": "",
             "focus_mode_instructions": {},
             "dramatic_stakes_guidance": {},
-            "correction_tier_guidance": {},
             "bot_mode_guidance": {}
         }
     }
@@ -109,21 +108,39 @@ def load_all_presets(force_reload: bool = False) -> Dict[str, Dict[str, Any]]:
                 with open(file_path, "r", encoding="utf-8") as f:
                     content = json.load(f)
                     if isinstance(content, dict):
-                        # Could be a map of presets or a single preset dictionary
-                        if "base_system_prompt" in content or "name" in content or "id" in content:
-                            preset_id = str(content.get("id") or file_path.stem).strip()
+                        stem = file_path.stem
+                        # Case A: If wrapped in a single outer key (e.g. {"default": {...}} or {"my_preset": {...}})
+                        if len(content) == 1 and all(isinstance(v, dict) for v in content.values()):
+                            single_key = next(iter(content.keys()))
+                            inner = content[single_key]
+                            preset_id = str(inner.get("id") or (stem if single_key == "default" else single_key)).strip()
                             if preset_id == "default":
-                                preset_id = f"custom_{file_path.stem}"
+                                preset_id = stem
+                            inner["id"] = preset_id
+                            if not inner.get("name") or inner.get("name", "").startswith("Default"):
+                                suffix = ""
+                                if "(" in inner.get("name", ""):
+                                    suffix = f" ({inner['name'].split('(', 1)[1]}"
+                                inner["name"] = f"{stem}{suffix}" if suffix else stem.replace("_", " ").title()
+                            presets[preset_id] = inner
+
+                        # Case B: Direct flat preset object
+                        elif "base_system_prompt" in content or "name" in content or "id" in content:
+                            preset_id = str(content.get("id") or stem).strip()
+                            if preset_id == "default":
+                                preset_id = stem
                             content["id"] = preset_id
                             if not content.get("name"):
-                                content["name"] = file_path.stem.replace("_", " ").title()
+                                content["name"] = stem.replace("_", " ").title()
                             presets[preset_id] = content
+
+                        # Case C: Multi-preset dictionary (e.g. {"preset1": {...}, "preset2": {...}})
                         else:
                             for k, v in content.items():
                                 if isinstance(v, dict):
                                     v_id = str(v.get("id") or k).strip()
                                     if v_id == "default":
-                                        v_id = f"custom_{k}"
+                                        v_id = f"{stem}_{k}" if stem != k else stem
                                     v["id"] = v_id
                                     presets[v_id] = v
             except Exception as e:

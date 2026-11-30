@@ -5918,9 +5918,8 @@ async function loadCardIntoWorkspace(id) {
 
     state.character = record.character;
     state.activeCardId = record.id;
-    if (record.avatarBase64) {
-      state.character.avatar = record.avatarBase64;
-    }
+    // Explicitly set or reset avatar so it never leaks from previously loaded card
+    state.character.avatar = record.avatarBase64 || record.character?.avatar || null;
     syncStateToUI();
     updateActiveCardBadge();
     notifyIpcActiveCard(state.character);
@@ -5938,13 +5937,22 @@ async function saveActiveCardToLibrary(forceNew = false) {
     return;
   }
   try {
-    const targetId = forceNew ? undefined : (state.activeCardId || undefined);
+    let targetId = undefined;
+    if (forceNew) {
+      targetId = "char_" + Math.random().toString(36).substring(2, 10);
+      state.character.id = targetId;
+      state.activeCardId = targetId;
+    } else {
+      targetId = state.activeCardId || state.character?.id || undefined;
+    }
+
     const meta = await apiPost("/api/cards", {
       character: state.character,
-      avatarBase64: state.character.avatar,
+      avatarBase64: state.character.avatar || "",
       id: targetId,
     });
     state.activeCardId = meta.id;
+    state.character.id = meta.id;
     // Update local card list directly without re-reading the entire card deck from disk
     const existingIdx = state.savedCards.findIndex((c) => c.id === meta.id);
     if (existingIdx !== -1) {
@@ -6008,6 +6016,8 @@ function createNewBlankCard() {
     creator_notes: "",
     character_book: { name: "", entries: [] },
   };
+  state.character.avatar = null;
+  state.visionImageBase64 = null;
   state.activeCardId = null;
   updateActiveCardBadge();
   syncStateToUI();
@@ -7144,7 +7154,7 @@ async function handleGenerateImagePrompt() {
       : "avatar";
     const reqBody = {
       character: state.character,
-      characterId: state.activeCardId || undefined,
+      characterId: state.activeCardId || state.character?.id || undefined,
       imagePurpose,
       targetModel: el.imgTargetModel?.value || "flux",
       portraitIntent: el.imgPortraitIntent?.value || "standard_avatar",
@@ -7238,7 +7248,7 @@ async function handleQueueGreetingImage(customGreetingText, label = "Greeting Sc
 
     const reqBody = {
       character: state.character,
-      characterId: state.activeCardId || undefined,
+      characterId: state.activeCardId || state.character?.id || undefined,
       imagePurpose,
       greetingText: greeting || undefined,
       targetModel,
@@ -8396,8 +8406,37 @@ function handleIpcMessage(msg) {
       }
 
       showIpcToast("✓ Chat background attached!", "success");
+    } else if (imageType === "gallery" || imageType === "character_gallery") {
+      if (!state.character.data) state.character.data = {};
+      if (!state.character.data.extensions) state.character.data.extensions = {};
+      if (!state.character.extensions) state.character.extensions = {};
+      if (!Array.isArray(state.character.extensions.gallery)) state.character.extensions.gallery = [];
+      if (!Array.isArray(state.character.data.extensions.gallery)) state.character.data.extensions.gallery = state.character.extensions.gallery;
+
+      const galNum = state.character.extensions.gallery.length + 1;
+      const assetName = payload.filename || `gallery_image-${galNum}`;
+      const alreadyExists = state.character.extensions.gallery.some(
+        (g) => g.dataUrl === imageDataUrl || (payload.filename && g.filename === payload.filename)
+      );
+
+      if (!alreadyExists) {
+        state.character.extensions.gallery.push({
+          id: `gal_${Date.now()}_${Math.random().toString(36).substring(2, 7)}`,
+          name: assetName,
+          filename: payload.filename || "",
+          dataUrl: imageDataUrl,
+          type: "scene",
+          seed: payload.seed,
+          createdAt: new Date().toISOString(),
+        });
+      }
+
+      showIpcToast(`✓ Added ${payload.filename || assetName} to character gallery!`, "success");
     }
     syncStateToUI();
+    if (typeof renderGallery === "function") {
+      try { renderGallery(); } catch (e) {}
+    }
     if (typeof refreshImageQueue === "function") {
       refreshImageQueue();
     }

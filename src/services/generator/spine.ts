@@ -237,7 +237,10 @@ ${cfg.spineSynthesis.instructions}
 
 ${cfg.spineSynthesis.schemaInstructions}
 
-TAG COHERENCE RULE: The "tags" array must accurately reflect the character's ACTUAL role and dynamic. Do NOT add contradictory role tags — if the character is submissive, do not tag them as "Dominant / Sadistic". If the character is dominant, do not tag them as "Submissive". Tags must match the character's actual archetype, genre, and relationship dynamic.`;
+TAG COHERENCE RULE: The "tags" array must accurately reflect the character's ACTUAL role and dynamic. Do NOT add contradictory role tags — if the character is submissive, do not tag them as "Dominant / Sadistic". If the character is dominant, do not tag them as "Submissive". Tags must match the character's actual archetype, genre, and relationship dynamic.
+
+EXPLICIT ATTRIBUTES MANDATE:
+- If an exact AGE, life stage, ethnicity, or specific physical attribute was specified in the CONCEPT / SEED (e.g. "19 years old", "in her twenties"), you MUST explicitly embed it directly into the "form" string (e.g. "tier · 19 years old · height · build..."). Never omit or round off explicit user-specified age.`;
 
   const messages = [
     { role: "system" as const, content: cfg.systemPrompt },
@@ -314,7 +317,10 @@ ${cfg.spineSynthesis.instructions}
 
 ${cfg.spineSynthesis.schemaInstructions}
 
-TAG COHERENCE RULE: The "tags" array must accurately reflect the character's ACTUAL role and dynamic. Do NOT add contradictory role tags — if the character is submissive, do not tag them as "Dominant / Sadistic". If the character is dominant, do not tag them as "Submissive". Tags must match the character's actual archetype, genre, and relationship dynamic.`;
+TAG COHERENCE RULE: The "tags" array must accurately reflect the character's ACTUAL role and dynamic. Do NOT add contradictory role tags — if the character is submissive, do not tag them as "Dominant / Sadistic". If the character is dominant, do not tag them as "Submissive". Tags must match the character's actual archetype, genre, and relationship dynamic.
+
+EXPLICIT ATTRIBUTES MANDATE:
+- If an exact AGE, life stage, ethnicity, or specific physical attribute was specified in the CONCEPT / SEED (e.g. "19 years old", "in her twenties"), you MUST explicitly embed it directly into the "form" string (e.g. "tier · 19 years old · height · build..."). Never omit or round off explicit user-specified age.`;
 
   const messages = [
     { role: "system" as const, content: cfg.systemPrompt },

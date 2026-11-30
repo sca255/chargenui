@@ -11,6 +11,12 @@ cd "$DIR"
 echo "Checking environment prerequisites..."
 
 if ! command -v bun >/dev/null 2>&1; then
+    if [ -n "$TERMUX_VERSION" ] || [[ "$PREFIX" == *"com.termux"* ]]; then
+        echo "❌ Bun is not installed."
+        echo "   Automatic Bun installation in Termux is not supported (for now)."
+        echo "   Please install Bun manually before running install.sh."
+        exit 1
+    fi
     echo "❌ Bun is not installed."
     echo "Installing Bun via official installer..."
     curl -fsSL https://bun.sh/install | bash

@@ -374,6 +374,7 @@ Output STRICT JSON matching this schema:
  * Evaluates whether a user's answer directly answers the Weaver question using Jev/Clef.
  */
 export async function evaluateWeaverAnswerRelevance(params: {
+  concept?: string;
   question: string;
   category: string;
   userAnswer: string;
@@ -385,15 +386,28 @@ export async function evaluateWeaverAnswerRelevance(params: {
   }
 
   console.log(`\n--- [Weaver Answer Validation] ---`);
+  if (params.concept) console.log(`Concept: "${params.concept.slice(0, 100)}..."`);
   console.log(`Category: [${params.category}]`);
   console.log(`Question: "${params.question}"`);
   console.log(`Answer: "${params.userAnswer}"`);
 
+  const conceptLine = params.concept && params.concept.trim() ? `Character Premise / Concept: "${params.concept.trim()}"\n` : "";
+  const optionsLine = params.options && params.options.length > 0 ? `Context / Candidate Choices for Reference:\n${params.options.map((o, idx) => `  ${idx + 1}. ${o}`).join("\n")}\n` : "";
+
   try {
     const res = await decideChoice({
-      state: `Question Category: ${params.category}\nQuestion: "${params.question}"\nProposed Answer to evaluate: "${params.userAnswer}"`,
+      state: `${conceptLine}Interview Category: ${params.category}\nQuestion Asked: "${params.question}"\n${optionsLine}Proposed User Answer to Validate: "${params.userAnswer}"`,
       schema: {
         answers_question: ["yes", "no_or_evasive"],
+      },
+      questions: {
+        answers_question: {
+          instructions: "Judge whether the Proposed User Answer directly, concretely, and meaningfully answers the Question Asked in the context of the character.",
+          criteria: {
+            yes: "The proposed answer directly, plausibly, or creatively answers the specific dimension asked by the question.",
+            no_or_evasive: "The proposed answer is off-topic, gibberish, refuses to answer, or completely dodges the question.",
+          },
+        },
       },
       config: params.decisionConfig,
     });

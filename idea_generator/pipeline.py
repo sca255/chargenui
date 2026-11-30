@@ -29,15 +29,11 @@ try:
 except ImportError:
     from scripts.era_agent_harness import EraAgentHarness, EraHarnessError
 
-# Import procedural engine
-from procedural_engine import (
-    HISTORICAL_ERAS,
-    get_era_info
-)
-
 # LLM Generation Timeout (seconds) - 1800s (30 minutes) allows heavy local model prompt ingestion and multi-thousand token generation without premature timeouts
 LLM_TIMEOUT = 1800
 from eras_data import (
+    HISTORICAL_ERAS,
+    get_era_info,
     validate_era_compliance,
     read_era_tool,
     list_eras_tool,
@@ -106,16 +102,47 @@ DRAMATIC_STAKES_GUIDANCE = get_dramatic_stakes_guidance()
 CORRECTION_TIER_GUIDANCE = get_correction_tier_guidance()
 BOT_MODE_GUIDANCE = get_bot_mode_guidance()
 
-def resolve_correction_guidance(tier: str, preset_id: Optional[str] = None) -> Tuple[str, str]:
+def resolve_correction_guidance(tier: Any, preset_id: Optional[str] = None) -> Tuple[str, str]:
     """
     Resolves the correction tier guidance text and the effective tier name.
-    - 'off': no guidance prompt (empty string)
-    - 'any:ai': no guidance prompt (empty string) - lets AI decide naturally without prompts
-    - 'any:r': randomly picks one of mild, correction, heavy and sends that tier's guidance
-    - 'mild' / 'correction' / 'heavy': sends the respective guidance
+    Supports:
+    - Active trait list or JSON string of trait IDs (e.g. '["formal_domestic_discipline", "shibari_jute_rope"]')
+    - Legacy tier strings: 'off', 'any:ai', 'any:r', 'mild', 'correction', 'heavy'
+    - Single trait ID
     """
+    # 1. Check if tier is a list or JSON array of trait IDs
+    trait_ids = []
+    if isinstance(tier, list):
+        trait_ids = [str(x) for x in tier if str(x).strip()]
+    elif isinstance(tier, str):
+        s = tier.strip()
+        if s.startswith("[") and s.endswith("]"):
+            try:
+                parsed = json.loads(s)
+                if isinstance(parsed, list):
+                    trait_ids = [str(x) for x in parsed if str(x).strip()]
+            except Exception:
+                pass
+        elif s.startswith("traits:"):
+            trait_ids = [x.strip() for x in s[7:].split(",") if x.strip()]
+        elif "," in s and not s.startswith("{"):
+            trait_ids = [x.strip() for x in s.split(",") if x.strip()]
+
+    if trait_ids:
+        try:
+            try:
+                from .traits_data import resolve_traits_guidance
+            except (ImportError, ValueError):
+                from traits_data import resolve_traits_guidance
+            prompt_text, active_objs = resolve_traits_guidance(trait_ids)
+            tier_label = f"{len(active_objs)} traits active"
+            return prompt_text, tier_label
+        except Exception as e:
+            print(f"[Pipeline] Warning resolving traits guidance: {e}")
+
+    # 2. Legacy / Standard Tier Map
     guidance_map = get_correction_tier_guidance(preset_id)
-    t = (tier or "off").lower().strip()
+    t = (str(tier) if tier else "off").lower().strip()
     if t in ("any:r", "any_r", "any_random", "random"):
         effective_tier = random.choice(["mild", "correction", "heavy"])
         return guidance_map.get(effective_tier, ""), effective_tier
@@ -123,6 +150,20 @@ def resolve_correction_guidance(tier: str, preset_id: Optional[str] = None) -> T
         return "", "any:ai"
     if t == "off":
         return "", "off"
+
+    # 3. Check if single trait ID
+    try:
+        try:
+            from .traits_data import get_all_traits, resolve_traits_guidance
+        except (ImportError, ValueError):
+            from traits_data import get_all_traits, resolve_traits_guidance
+        all_t = get_all_traits(include_user=True)
+        if t in all_t:
+            p, _ = resolve_traits_guidance([t])
+            return p, t
+    except Exception:
+        pass
+
     return guidance_map.get(t, ""), t
 
 def get_era_prompt_guidance(era: str) -> str:
@@ -269,27 +310,6 @@ def repair_and_decode_json(raw_text: str) -> Optional[Dict[str, Any]]:
         return rescued
 
     return None
-
-
-def get_dynamic_few_shot_exemplar(intensity: str) -> Optional[Dict[str, Any]]:
-    """Selects an authentic handcrafted exemplar from MASTER_SEEDS to guide local LLMs."""
-    intens = intensity.lower().strip()
-    candidates = [s for s in MASTER_SEEDS if s.get("intensity") == intens]
-    if not candidates:
-        candidates = MASTER_SEEDS
-    exemplar = random.choice(candidates)
-    return {
-        "name": exemplar["name"],
-        "title": exemplar["title"],
-        "tagline": exemplar["tagline"],
-        "tags": exemplar["tags"],
-        "archetype": exemplar["archetype"],
-        "intensity": exemplar.get("intensity", "medium"),
-        "central_contradiction": exemplar["central_contradiction"],
-        "reaction_gradient": exemplar["reaction_gradient"],
-        "vocal_idiolect": exemplar["vocal_idiolect"],
-        "premise": exemplar["premise"]
-    }
 
 
 # =========================================================================
@@ -1326,12 +1346,13 @@ Write ONLY the roleplay scenario:"""
         character_data: Dict[str, Any],
         rough_story_hint: str = "",
         min_acts: int = 3,
+        traits: Optional[Any] = None,
         status_cb: Optional[Callable[[str], None]] = None
     ) -> str:
         """
         Generates a narrative story arc with the requested number of act phases
         tailored to {{char}} and {{user}} to steer roleplay greetings and scenario.
-        Optionally incorporates the user's rough story hint or direction.
+        Optionally incorporates the user's rough story hint, direction, and active traits.
         """
         name = character_data.get("name", "Character")
         premise = character_data.get("premise", "")
@@ -1349,6 +1370,51 @@ Write ONLY the roleplay scenario:"""
 
             hint_block = f"\nSTORY GUIDANCE:\n{rough_story_hint.strip()}\n" if rough_story_hint.strip() else ""
 
+            # Resolve active character traits & power dynamics if supplied or in character_data
+            raw_traits = traits if traits is not None else (
+                character_data.get("traits") or
+                character_data.get("selected_traits") or
+                character_data.get("correction_tier")
+            )
+            traits_block = ""
+            trait_names = []
+            if raw_traits:
+                try:
+                    try:
+                        from .traits_data import resolve_traits_guidance
+                    except (ImportError, ValueError):
+                        from traits_data import resolve_traits_guidance
+
+                    trait_ids = []
+                    if isinstance(raw_traits, list):
+                        trait_ids = [str(x) for x in raw_traits if str(x).strip()]
+                    elif isinstance(raw_traits, str):
+                        s = raw_traits.strip()
+                        if s.startswith("[") and s.endswith("]"):
+                            try:
+                                parsed = json.loads(s)
+                                if isinstance(parsed, list):
+                                    trait_ids = [str(x) for x in parsed if str(x).strip()]
+                            except Exception:
+                                pass
+                        elif s.startswith("traits:"):
+                            trait_ids = [x.strip() for x in s[7:].split(",") if x.strip()]
+                        elif s and s != "off":
+                            trait_ids = [x.strip() for x in s.split(",") if x.strip()]
+
+                    if trait_ids:
+                        traits_prompt, active_objs = resolve_traits_guidance(trait_ids)
+                        if traits_prompt:
+                            traits_block = f"\nACTIVE CHARACTER TRAITS & POWER DYNAMICS:\n{traits_prompt}\n"
+                            trait_names = [t.get("name") for t in active_objs if t.get("name")]
+                except Exception as e:
+                    print(f"[Pipeline] Warning resolving story arc traits: {e}")
+
+            trait_instruction = (
+                f"- Weave the character's active traits and relationship dynamics ({', '.join(trait_names)}) organically across the narrative acts (e.g. establishing behavioral friction or boundaries in early acts, escalating consequences or dynamic challenges in middle acts, and deep emotional resolution or vulnerability in later acts).\n"
+                if trait_names else ""
+            )
+
             prompt = f"""You are an elite narrative designer. Write a STORY ARC for an uncensored roleplay between {name} and {{{{user}}}}.
 
 CHARACTER:
@@ -1357,14 +1423,14 @@ Premise: {premise}
 Central Contradiction: {contradiction}
 Stance Toward {{{{user}}}}: {stance}
 Secret Craving: {craving}
-{hint_block}
+{traits_block}{hint_block}
 OUTPUT RULES — READ CAREFULLY:
 - You MUST write EXACTLY {min_acts} acts. Not fewer. Not more. EXACTLY {min_acts}.
 - Use this strict format for every act, no exceptions:
   Act [N]: [Title]
   [1–2 sentence beat description]
 - Number them sequentially: Act 1, Act 2, Act 3 ... Act {min_acts}.
-- Do NOT stop early. Do NOT summarize remaining acts. Do NOT write "..." or "[continued]".
+{trait_instruction}- Do NOT stop early. Do NOT summarize remaining acts. Do NOT write "..." or "[continued]".
 - If you have written fewer than {min_acts} acts, you are NOT done. Keep writing.
 - Output ONLY the numbered acts. No preamble, no closing remarks."""
 
