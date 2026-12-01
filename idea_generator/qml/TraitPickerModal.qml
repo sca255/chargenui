@@ -771,6 +771,10 @@ Rectangle {
                         border.color: isTraitActive(modelData.id) ? "#a855f7" : "#1e293b"
                         border.width: isTraitActive(modelData.id) ? 2 : 1
 
+                        // Collapsed by default. The flag lives only on this delegate and is
+                        // never persisted, so every card is always born collapsed.
+                        property bool expanded: false
+
                         // Left status indicator bar
                         Rectangle {
                             width: 4
@@ -792,76 +796,21 @@ Rectangle {
                             anchors.topMargin: 10
                             spacing: 6
 
-                            // Card Title & Actions Row
+                            // Card Title Row: name + actions (badges moved to their own
+                            // wrapping row below so they can never overflow the card)
                             RowLayout {
                                 width: parent.width
                                 spacing: 8
 
                                 Text {
+                                    Layout.fillWidth: true
+                                    Layout.preferredWidth: 0
                                     text: modelData.name || modelData.id
                                     font.bold: true
                                     font.pixelSize: 13
                                     color: isTraitActive(modelData.id) ? "#f1f5f9" : "#e2e8f0"
+                                    elide: Text.ElideRight
                                 }
-
-                                // Category Badge
-                                Rectangle {
-                                    height: 18
-                                    radius: 4
-                                    color: "#1e293b"
-                                    width: catBadgeText.width + 10
-                                    Text {
-                                        id: catBadgeText
-                                        anchors.centerIn: parent
-                                        text: modelData.category || "Trait"
-                                        font.pixelSize: 9
-                                        color: "#94a3b8"
-                                    }
-                                }
-
-                                // Intensity Badge
-                                Rectangle {
-                                    height: 18
-                                    radius: 4
-                                    width: intBadgeText.width + 10
-                                    color: {
-                                        if (modelData.intensity === "heavy") return "#7f1d1d";
-                                        if (modelData.intensity === "medium") return "#581c87";
-                                        return "#064e3b";
-                                    }
-                                    Text {
-                                        id: intBadgeText
-                                        anchors.centerIn: parent
-                                        text: (modelData.intensity ? modelData.intensity.toUpperCase() : "MILD")
-                                        font.pixelSize: 8
-                                        font.bold: true
-                                        color: {
-                                            if (modelData.intensity === "heavy") return "#fca5a5";
-                                            if (modelData.intensity === "medium") return "#d8b4fe";
-                                            return "#a7f3d0";
-                                        }
-                                    }
-                                }
-
-                                // Mutual Exclusivity Group Pill
-                                Rectangle {
-                                    visible: !!modelData.group
-                                    height: 18
-                                    radius: 4
-                                    color: "#0f172a"
-                                    border.color: "#334155"
-                                    border.width: 1
-                                    width: groupBadgeText.width + 10
-                                    Text {
-                                        id: groupBadgeText
-                                        anchors.centerIn: parent
-                                        text: "🔄 Exclusive: " + (modelData.group || "")
-                                        font.pixelSize: 8
-                                        color: "#38bdf8"
-                                    }
-                                }
-
-                                Item { Layout.fillWidth: true }
 
                                 // User trait action buttons (Edit, Delete)
                                 Button {
@@ -901,19 +850,150 @@ Rectangle {
                                         onClicked: traitModalRoot.toggleTrait(modelData.id)
                                     }
                                 }
+
+                                // Expand / Collapse toggle (details hidden by default)
+                                Rectangle {
+                                    width: 64
+                                    height: 26
+                                    radius: 6
+                                    color: traitCard.expanded ? "#1e293b" : "#0f172a"
+                                    border.color: expandDetailsArea.containsMouse ? "#38bdf8" : "#334155"
+                                    border.width: 1
+
+                                    Text {
+                                        anchors.centerIn: parent
+                                        text: traitCard.expanded ? "▾ Less" : "▸ Details"
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: expandDetailsArea.containsMouse ? "#38bdf8" : "#94a3b8"
+                                    }
+
+                                    MouseArea {
+                                        id: expandDetailsArea
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: traitCard.expanded = !traitCard.expanded
+                                    }
+                                }
                             }
 
-                            // Trait Description
+                            // Badges Row: flows and wraps inside the card instead of
+                            // squeezing/overflowing the title row
+                            Flow {
+                                id: badgeFlow
+                                width: parent.width
+                                spacing: 4
+                                clip: true
+
+                                // Category Badge
+                                Rectangle {
+                                    height: 18
+                                    radius: 4
+                                    color: "#1e293b"
+                                    width: Math.min(catBadgeText.implicitWidth + 10, badgeFlow.width)
+                                    Text {
+                                        id: catBadgeText
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 5
+                                        width: parent.width - 10
+                                        text: modelData.category || "Trait"
+                                        font.pixelSize: 9
+                                        color: "#94a3b8"
+                                        elide: Text.ElideRight
+                                    }
+                                }
+
+                                // Intensity Badge
+                                Rectangle {
+                                    height: 18
+                                    radius: 4
+                                    width: intBadgeText.implicitWidth + 10
+                                    color: {
+                                        if (modelData.intensity === "heavy") return "#7f1d1d";
+                                        if (modelData.intensity === "medium") return "#581c87";
+                                        return "#064e3b";
+                                    }
+                                    Text {
+                                        id: intBadgeText
+                                        anchors.centerIn: parent
+                                        text: (modelData.intensity ? modelData.intensity.toUpperCase() : "MILD")
+                                        font.pixelSize: 8
+                                        font.bold: true
+                                        color: {
+                                            if (modelData.intensity === "heavy") return "#fca5a5";
+                                            if (modelData.intensity === "medium") return "#d8b4fe";
+                                            return "#a7f3d0";
+                                        }
+                                    }
+                                }
+
+                                // Mutual Exclusivity Group Pill (elides long group ids)
+                                Rectangle {
+                                    visible: !!modelData.group
+                                    height: 18
+                                    radius: 4
+                                    color: "#0f172a"
+                                    border.color: "#334155"
+                                    border.width: 1
+                                    width: Math.min(groupBadgeText.implicitWidth + 10, Math.max(140, badgeFlow.width * 0.7))
+                                    Text {
+                                        id: groupBadgeText
+                                        anchors.verticalCenter: parent.verticalCenter
+                                        anchors.left: parent.left
+                                        anchors.leftMargin: 5
+                                        width: parent.width - 10
+                                        text: "🔄 Exclusive: " + (modelData.group || "")
+                                        font.pixelSize: 8
+                                        color: "#38bdf8"
+                                        elide: Text.ElideRight
+                                    }
+                                }
+                            }
+
+                            // Trait Description (2 lines when collapsed, full when expanded)
                             Text {
                                 width: parent.width
                                 text: modelData.description || ""
+                                visible: text.length > 0
                                 font.pixelSize: 11
                                 color: "#cbd5e1"
                                 wrapMode: Text.WordWrap
+                                // Large sentinel = unlimited lines; keeps one binding instead of two items
+                                maximumLineCount: traitCard.expanded ? 100000 : 2
+                                elide: Text.ElideRight
+                                clip: true
                             }
 
-                            // Injected Prompt Guidance Preview Box
+                            // Collapsed Prompt Strip: one elided line so a massive user trait
+                            // never eats the whole scroll view
                             Rectangle {
+                                visible: !traitCard.expanded
+                                width: parent.width
+                                height: 24
+                                radius: 6
+                                color: "#020617"
+                                border.color: "#1e293b"
+                                border.width: 1
+
+                                Text {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 8
+                                    anchors.rightMargin: 8
+                                    verticalAlignment: Text.AlignVCenter
+                                    text: "📝 " + (modelData.prompt || "No prompt specified.")
+                                    font.pixelSize: 10
+                                    font.family: "Monospace"
+                                    color: "#94a3b8"
+                                    maximumLineCount: 1
+                                    elide: Text.ElideRight
+                                }
+                            }
+
+                            // Injected Prompt Guidance Preview Box (expanded only)
+                            Rectangle {
+                                visible: traitCard.expanded
                                 width: parent.width
                                 height: promptPreviewText.paintedHeight + 14
                                 radius: 6
@@ -934,12 +1014,17 @@ Rectangle {
                                 }
                             }
 
-                            // Tags Row
+                            // Tags Row (first 5 tags when collapsed, all of them when expanded)
                             Row {
                                 spacing: 4
+                                clip: true
                                 visible: modelData.tags && modelData.tags.length > 0
                                 Repeater {
-                                    model: modelData.tags || []
+                                    model: {
+                                        var tags = modelData.tags || [];
+                                        if (traitCard.expanded || tags.length <= 5) return tags;
+                                        return tags.slice(0, 5);
+                                    }
                                     Rectangle {
                                         height: 16
                                         radius: 3
@@ -952,6 +1037,25 @@ Rectangle {
                                             font.pixelSize: 8
                                             color: "#64748b"
                                         }
+                                    }
+                                }
+
+                                // "+N" overflow pill for the hidden tags
+                                Rectangle {
+                                    visible: !traitCard.expanded && modelData.tags && modelData.tags.length > 5
+                                    height: 16
+                                    radius: 3
+                                    color: "#1e293b"
+                                    border.color: "#334155"
+                                    border.width: 1
+                                    width: moreTagText.implicitWidth + 8
+                                    Text {
+                                        id: moreTagText
+                                        anchors.centerIn: parent
+                                        text: "+" + (modelData.tags.length - 5)
+                                        font.pixelSize: 8
+                                        font.bold: true
+                                        color: "#64748b"
                                     }
                                 }
                             }

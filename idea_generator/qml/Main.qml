@@ -41,6 +41,19 @@ ApplicationWindow {
     property string selectedCorrectionTier: "off"
     property var selectedTraits: []
 
+    // Active trait chips are clamped to this many entries so a huge selection
+    // cannot eat the whole scroll area. Collapsed by default, never persisted.
+    property int traitChipLimit: 10
+    property bool showAllActiveTraits: false
+
+    function visibleTraitChips() {
+        if (!root.selectedTraits || !Array.isArray(root.selectedTraits)) return [];
+        if (root.showAllActiveTraits || root.selectedTraits.length <= root.traitChipLimit) {
+            return root.selectedTraits;
+        }
+        return root.selectedTraits.slice(0, root.traitChipLimit);
+    }
+
     function isTraitSelected(tid) {
         if (!root.selectedTraits || !Array.isArray(root.selectedTraits)) return false;
         return root.selectedTraits.indexOf(tid) !== -1;
@@ -65,6 +78,7 @@ ApplicationWindow {
     function clearTraits() {
         root.selectedTraits = [];
         root.selectedCorrectionTier = "off";
+        root.showAllActiveTraits = false;
         if (typeof traitPickerModal !== "undefined" && traitPickerModal) {
             traitPickerModal.activeTraitIds = [];
         }
@@ -1372,14 +1386,14 @@ ApplicationWindow {
                                 }
                             }
 
-                            // Active Traits Chips Flow
+                            // Active Traits Chips Flow (clamped to traitChipLimit by default)
                             Flow {
                                 visible: root.selectedTraits.length > 0
                                 Layout.fillWidth: true
                                 spacing: 4
 
                                 Repeater {
-                                    model: root.selectedTraits
+                                    model: root.visibleTraitChips()
 
                                     Rectangle {
                                         height: 22
@@ -1414,6 +1428,36 @@ ApplicationWindow {
                                                 }
                                             }
                                         }
+                                    }
+                                }
+
+                                // Expand / collapse pill for the hidden chips
+                                Rectangle {
+                                    visible: root.selectedTraits.length > root.traitChipLimit
+                                    height: 22
+                                    radius: 11
+                                    color: chipMoreAreaStudio.containsMouse ? "#312e81" : "#1e293b"
+                                    border.color: "#c084fc"
+                                    border.width: 1
+                                    width: chipMoreTextStudio.width + 14
+
+                                    Text {
+                                        id: chipMoreTextStudio
+                                        anchors.centerIn: parent
+                                        text: root.showAllActiveTraits
+                                              ? "▴ less"
+                                              : ("+" + (root.selectedTraits.length - root.traitChipLimit) + " more")
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: "#c084fc"
+                                    }
+
+                                    MouseArea {
+                                        id: chipMoreAreaStudio
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.showAllActiveTraits = !root.showAllActiveTraits
                                     }
                                 }
                             }
@@ -4303,14 +4347,14 @@ ApplicationWindow {
                                 }
                             }
 
-                            // Active Traits Chips Flow
+                            // Active Traits Chips Flow (clamped to traitChipLimit by default)
                             Flow {
                                 visible: root.selectedTraits.length > 0
                                 Layout.fillWidth: true
                                 spacing: 4
 
                                 Repeater {
-                                    model: root.selectedTraits
+                                    model: root.visibleTraitChips()
 
                                     Rectangle {
                                         height: 22
@@ -4345,6 +4389,36 @@ ApplicationWindow {
                                                 }
                                             }
                                         }
+                                    }
+                                }
+
+                                // Expand / collapse pill for the hidden chips
+                                Rectangle {
+                                    visible: root.selectedTraits.length > root.traitChipLimit
+                                    height: 22
+                                    radius: 11
+                                    color: chipMoreAreaNl.containsMouse ? "#312e81" : "#1e293b"
+                                    border.color: "#c084fc"
+                                    border.width: 1
+                                    width: chipMoreTextNl.width + 14
+
+                                    Text {
+                                        id: chipMoreTextNl
+                                        anchors.centerIn: parent
+                                        text: root.showAllActiveTraits
+                                              ? "▴ less"
+                                              : ("+" + (root.selectedTraits.length - root.traitChipLimit) + " more")
+                                        font.pixelSize: 9
+                                        font.bold: true
+                                        color: "#c084fc"
+                                    }
+
+                                    MouseArea {
+                                        id: chipMoreAreaNl
+                                        anchors.fill: parent
+                                        hoverEnabled: true
+                                        cursorShape: Qt.PointingHandCursor
+                                        onClicked: root.showAllActiveTraits = !root.showAllActiveTraits
                                     }
                                 }
                             }
@@ -9312,6 +9386,7 @@ ApplicationWindow {
         onTraitSelectionChanged: function(activeIds) {
             root.selectedTraits = activeIds;
             root.selectedCorrectionTier = activeIds.length > 0 ? JSON.stringify(activeIds) : "off";
+            root.showAllActiveTraits = false;
         }
     }
 
