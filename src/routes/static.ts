@@ -27,6 +27,9 @@ export const staticRoutes: RequestHandler[] = [
       const url = new URL(req.url);
       let filePath = path.join(PUBLIC_DIR, url.pathname === "/" ? "index.html" : url.pathname);
       if (!fs.existsSync(filePath) || fs.statSync(filePath).isDirectory()) {
+        if (path.extname(url.pathname)) {
+          return new Response("Not Found", { status: 404 });
+        }
         filePath = path.join(PUBLIC_DIR, "index.html");
       }
       const file = Bun.file(filePath);
