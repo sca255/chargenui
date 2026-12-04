@@ -6,6 +6,7 @@ import {
   saveCustomPromptConfig,
   resetToDefault,
   forkPromptProfile,
+  migrateLegacyPromptPresets,
 } from "../services/config/prompt-config";
 
 export const promptsRoutes: RequestHandler[] = [
@@ -73,6 +74,20 @@ export const promptsRoutes: RequestHandler[] = [
         profiles: listPromptProfiles(),
         activeProfile: forked.id,
         config: forked,
+      });
+    },
+  },
+  {
+    method: "POST",
+    path: "/api/prompts/migrate-legacy",
+    handler: async () => {
+      const result = migrateLegacyPromptPresets();
+      return Response.json({
+        success: true,
+        ...result,
+        profiles: listPromptProfiles(),
+        activeProfile: getActivePromptConfig().id,
+        config: getActivePromptConfig(),
       });
     },
   },

@@ -23,7 +23,7 @@ const FORMAT_GUIDANCE: Record<string, string> = {
   prose: "Format in natural, evocative narrative paragraphs with vivid spoken quotes in double quotation marks.",
   boostyle: "Format description and personality using structured categorized bracket tags (e.g. [Role: ...], [Appearance: ...], [Psychology: ...]).",
   wxx: "Format attributes using W++ syntax (e.g. [character('Name') { Gender(...) + Mind(...) + Appearance(...) }]).",
-  ali_chat: "Format personality and example messages using Ali:Chat dialogue format (e.g. {{char}}: \"...\" / {{user}}: \"...\").",
+  example_messages: "Format personality and example messages using structured <START> example dialogue format (e.g. {{char}}: \"...\" / {{user}}: \"...\").",
 };
 
 /**

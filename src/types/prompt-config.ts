@@ -63,9 +63,9 @@ export interface PromptTemplateConfig {
       scenarioRule: string;
       firstMesRule: string;
     };
-    aliChatAndAlts: {
+    exampleMessagesAndAlts: {
       guidance: string;
-      aliChatRule: string;
+      exampleMessagesRule: string;
       altGreetingsRule: string;
     };
   };

@@ -534,7 +534,7 @@ export const el = {
   promptEditPers: document.getElementById("prompt-edit-pers"),
   promptEditScenario: document.getElementById("prompt-edit-scenario"),
   promptEditFirstmes: document.getElementById("prompt-edit-firstmes"),
-  promptEditAlichat: document.getElementById("prompt-edit-alichat"),
+  promptEditExampleMessages: document.getElementById("prompt-edit-example-messages"),
   btnSaveCustomPrompts: document.getElementById("btn-save-custom-prompts"),
   btnResetPrompts: document.getElementById("btn-reset-prompts"),
 };

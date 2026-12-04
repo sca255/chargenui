@@ -5,7 +5,7 @@ import { routeLLMJson } from "../llm/provider-router";
 import { UNCENSORED_SYSTEM_PROMPT } from "../generator/uncensored-prompts";
 import { normalizeRpMacros } from "../character/macro-engine";
 
-export async function polishVoiceAndAliChat(
+export async function polishVoiceAndExampleMessages(
   char: RoleplayCharacter,
   provider: ProviderConfig,
   options?: EnhanceOptions

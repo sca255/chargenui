@@ -75,7 +75,7 @@ export async function loadPromptProfilesUI() {
       if (el.promptEditPers) el.promptEditPers.value = data.config.fieldRenderers?.personality?.guidance || "";
       if (el.promptEditScenario) el.promptEditScenario.value = data.config.fieldRenderers?.scenarioAndFirstMes?.scenarioRule || "";
       if (el.promptEditFirstmes) el.promptEditFirstmes.value = data.config.fieldRenderers?.scenarioAndFirstMes?.firstMesRule || "";
-      if (el.promptEditAlichat) el.promptEditAlichat.value = data.config.fieldRenderers?.aliChatAndAlts?.aliChatRule || "";
+      if (el.promptEditExampleMessages) el.promptEditExampleMessages.value = data.config.fieldRenderers?.exampleMessagesAndAlts?.exampleMessagesRule || data.config.fieldRenderers?.aliChatAndAlts?.aliChatRule || "";
     }
   } catch (err) {
     console.warn("Failed to load prompt configuration:", err);
@@ -166,10 +166,10 @@ if (el.btnSaveCustomPrompts) {
           scenarioRule: el.promptEditScenario?.value || "",
           firstMesRule: el.promptEditFirstmes?.value || ""
         },
-        aliChatAndAlts: {
+        exampleMessagesAndAlts: {
           guidance: "Write example messages (<START>) and alternate greetings.",
-          aliChatRule: el.promptEditAlichat?.value || "",
-          altGreetingsRule: currentPromptConfig?.fieldRenderers?.aliChatAndAlts?.altGreetingsRule || ""
+          exampleMessagesRule: el.promptEditExampleMessages?.value || "",
+          altGreetingsRule: currentPromptConfig?.fieldRenderers?.exampleMessagesAndAlts?.altGreetingsRule || currentPromptConfig?.fieldRenderers?.aliChatAndAlts?.altGreetingsRule || ""
         }
       }
     };
@@ -201,6 +201,29 @@ if (el.btnResetPrompts) {
       }
     } catch (err) {
       alert("Error resetting prompt: " + err.message);
+    }
+  });
+}
+
+const btnMigrateLegacyPrompts = document.getElementById("btn-migrate-legacy-prompts");
+if (btnMigrateLegacyPrompts) {
+  btnMigrateLegacyPrompts.addEventListener("click", async () => {
+    try {
+      const res = await fetch("/api/prompts/migrate-legacy", { method: "POST" });
+      const data = await res.json();
+      if (res.ok && data.success) {
+        await loadPromptProfilesUI();
+        const count = data.migratedFiles?.length || 0;
+        if (count > 0) {
+          alert(`✓ Auto-transferred ${count} legacy preset file(s) to the new format:\n${data.migratedFiles.join(", ")}`);
+        } else {
+          alert("✓ All JSON presets are already using the new format.");
+        }
+      } else {
+        alert("Failed to migrate legacy presets.");
+      }
+    } catch (err) {
+      alert("Error migrating legacy presets: " + err.message);
     }
   });
 }

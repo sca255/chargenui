@@ -198,7 +198,7 @@ export interface EnhanceOptions {
   searxngUrl?: string;
 
   // Style Transfer options
-  styleTargetFormat?: "prose" | "boostyle" | "wxx" | "ali_chat";
+  styleTargetFormat?: "prose" | "boostyle" | "wxx" | "example_messages";
   literaryRegister?: "victorian_gothic" | "gritty_noir" | "cyber_street" | "light_novel" | "pulp_fantasy" | "erotic_romance" | "custom";
   customRegisterDescription?: string;
 }

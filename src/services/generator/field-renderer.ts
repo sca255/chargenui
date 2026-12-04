@@ -365,10 +365,10 @@ ${
 ${getGenreFidelityDirective(spine?.archetype, (spine?.tags || []).join(" "), spine?.stance_toward_user, rg.craves)}
 
 1. EXAMPLE DIALOGUES (mes_example):
-   - ${cfg.fieldRenderers?.aliChatAndAlts?.aliChatRule || "Strict Example Messages convention: <START> blocks with {{user}}: and {{char}}:."}
+   - ${cfg.fieldRenderers?.exampleMessagesAndAlts?.exampleMessagesRule || "Strict Example Messages convention: <START> blocks with {{user}}: and {{char}}:."}
    - ANTI-ROBOTIC MANDATE: STRICTLY NEVER make {{char}} talk like a calculator, thesaurus, or Spock caricature. FORBIDDEN in domestic dialogue: "statistical anomaly", "mathematically unsound", "altering my trajectory", "nutrient density", "inefficiency of your chaos". Smart characters speak with natural contractions, dry brevity, and grounded human cadence.
 2. ALTERNATE GREETINGS (alternate_greetings):
-    - ${targetAltCount > 3 ? `You MUST generate EXACTLY ${targetAltCount} alternate greetings in the array.` : (cfg.fieldRenderers?.aliChatAndAlts?.altGreetingsRule || `At least ${targetAltCount} distinct opening scenes in voiced narration tailored organically to {{char}}'s setting and dynamic.`)}
+    - ${targetAltCount > 3 ? `You MUST generate EXACTLY ${targetAltCount} alternate greetings in the array.` : (cfg.fieldRenderers?.exampleMessagesAndAlts?.altGreetingsRule || `At least ${targetAltCount} distinct opening scenes in voiced narration tailored organically to {{char}}'s setting and dynamic.`)}
     - **LENGTH: Each greeting MUST be exactly 2 paragraphs, richly sensory, and equal in depth to a main first_mes. NOT a short blurb.** Ground the scene dynamically in an active moment together. Vary physical locations, times of day, and emotional stakes across the greetings.
     - PRESERVE INITIAL TENSION: On Turn 0, {{char}} MUST maintain their defensive armor, professional dignity, or bratty front; do not allow premature surrender or instant breakdown.
 

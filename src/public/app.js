@@ -592,7 +592,7 @@ const el = {
   promptEditPers: document.getElementById("prompt-edit-pers"),
   promptEditScenario: document.getElementById("prompt-edit-scenario"),
   promptEditFirstmes: document.getElementById("prompt-edit-firstmes"),
-  promptEditAlichat: document.getElementById("prompt-edit-alichat"),
+  promptEditExampleMessages: document.getElementById("prompt-edit-example-messages"),
   btnSaveCustomPrompts: document.getElementById("btn-save-custom-prompts"),
   btnResetPrompts: document.getElementById("btn-reset-prompts"),
 };
@@ -5664,7 +5664,7 @@ async function loadPromptProfilesUI() {
       if (el.promptEditPers) el.promptEditPers.value = data.config.fieldRenderers?.personality?.guidance || "";
       if (el.promptEditScenario) el.promptEditScenario.value = data.config.fieldRenderers?.scenarioAndFirstMes?.scenarioRule || "";
       if (el.promptEditFirstmes) el.promptEditFirstmes.value = data.config.fieldRenderers?.scenarioAndFirstMes?.firstMesRule || "";
-      if (el.promptEditAlichat) el.promptEditAlichat.value = data.config.fieldRenderers?.aliChatAndAlts?.aliChatRule || "";
+      if (el.promptEditExampleMessages) el.promptEditExampleMessages.value = data.config.fieldRenderers?.exampleMessagesAndAlts?.exampleMessagesRule || data.config.fieldRenderers?.aliChatAndAlts?.aliChatRule || "";
     }
   } catch (err) {
     console.warn("Failed to load prompt configuration:", err);
@@ -5755,10 +5755,10 @@ if (el.btnSaveCustomPrompts) {
           scenarioRule: el.promptEditScenario?.value || "",
           firstMesRule: el.promptEditFirstmes?.value || ""
         },
-        aliChatAndAlts: {
+        exampleMessagesAndAlts: {
           guidance: "Write example messages (<START>) and alternate greetings.",
-          aliChatRule: el.promptEditAlichat?.value || "",
-          altGreetingsRule: currentPromptConfig?.fieldRenderers?.aliChatAndAlts?.altGreetingsRule || ""
+          exampleMessagesRule: el.promptEditExampleMessages?.value || "",
+          altGreetingsRule: currentPromptConfig?.fieldRenderers?.exampleMessagesAndAlts?.altGreetingsRule || currentPromptConfig?.fieldRenderers?.aliChatAndAlts?.altGreetingsRule || ""
         }
       }
     };

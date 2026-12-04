@@ -206,9 +206,10 @@
 </div>
 <div>
 <label class="form-label" style="font-size: 11px;">Example Messages Rule</label>
-<textarea class="form-textarea" id="prompt-edit-alichat" style="min-height: 60px; font-size: 11px; font-family: monospace;"></textarea>
+<textarea class="form-textarea" id="prompt-edit-example-messages" style="min-height: 60px; font-size: 11px; font-family: monospace;"></textarea>
 </div>
-<div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px;">
+<div style="display: flex; gap: 8px; justify-content: flex-end; margin-top: 6px; flex-wrap: wrap;">
+<button class="btn btn-sm btn-outline" id="btn-migrate-legacy-prompts" type="button" title="Convert legacy aliChatAndAlts / aliChatRule keys in JSON presets to exampleMessagesAndAlts / exampleMessagesRule">Auto-Transfer Legacy Presets</button>
 <button class="btn btn-sm btn-outline" id="btn-reset-prompts" type="button">Reset to Defaults</button>
 <button class="btn btn-sm btn-primary" id="btn-save-custom-prompts" type="button">Save Custom Overrides</button>
 </div>

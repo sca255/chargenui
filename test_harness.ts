@@ -287,7 +287,7 @@ if (!testQueries.headcanonQuery.includes("headcanons")) {
 console.log("✓ Verified: Dual-pass Fandom Canon & Headcanons query synthesis functional.");
 
 // Test 12: Anti-Robotic Dialogue & Voice Override Contract
-import { polishVoiceAndAliChat } from "./src/services/enhancer/voice-alichat";
+import { polishVoiceAndExampleMessages } from "./src/services/enhancer/voice-example-messages";
 
 const formalStaleChar: RoleplayCharacter = {
   ...sampleChar,
@@ -296,7 +296,7 @@ const formalStaleChar: RoleplayCharacter = {
 
 // Test with mock offline provider (should throw offline connection or return without formal poison)
 try {
-  await polishVoiceAndAliChat(
+  await polishVoiceAndExampleMessages(
     formalStaleChar,
     { type: "llamacpp", model: "none", baseUrl: "http://127.0.0.1:9999" },
     { steeringInstructions: "Do not be formal. Speak naturally." }

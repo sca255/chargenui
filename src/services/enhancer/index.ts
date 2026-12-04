@@ -7,7 +7,7 @@ import type {
 import type { RoleplayCharacter } from "../../types/character";
 import { auditCharacterCard } from "./diagnostic";
 import { deepenCharacterPersona } from "./persona-deepener";
-import { polishVoiceAndAliChat } from "./voice-alichat";
+import { polishVoiceAndExampleMessages } from "./voice-example-messages";
 import type { AuthoringSpine } from "../generator/spine";
 import { regenerateGreetingsWithSpine, regenerateGreetingsWithoutSpine, punchUpGreetingsAndAlts, improveGreetings } from "./greetings-puncher";
 import { compressAndFormatCard } from "./token-compressor";
@@ -83,7 +83,7 @@ export async function processEnhanceRequest(
     }
 
     case "polish_voice": {
-      const voiceResult = await polishVoiceAndAliChat(updatedChar, req.provider, options);
+      const voiceResult = await polishVoiceAndExampleMessages(updatedChar, req.provider, options);
       updatedChar = {
         ...updatedChar,
         mes_example: voiceResult.mes_example,
@@ -278,7 +278,7 @@ export async function processEnhanceRequest(
       changesSummary.push("Deepened psychology and central contradiction.");
 
       // 2. Polish voice & dialogue with steering & retrieved lore
-      const voiceResult = await polishVoiceAndAliChat(updatedChar, req.provider, options);
+      const voiceResult = await polishVoiceAndExampleMessages(updatedChar, req.provider, options);
       updatedChar = {
         ...updatedChar,
         mes_example: voiceResult.mes_example,

@@ -588,9 +588,13 @@ export function saveCustomPromptConfig(updated: Partial<PromptTemplateConfig>): 
         ...base.fieldRenderers.scenarioAndFirstMes,
         ...(updated.fieldRenderers?.scenarioAndFirstMes || {}),
       },
-      aliChatAndAlts: {
-        ...base.fieldRenderers.aliChatAndAlts,
-        ...(updated.fieldRenderers?.aliChatAndAlts || {}),
+      exampleMessagesAndAlts: {
+        ...base.fieldRenderers.exampleMessagesAndAlts,
+        ...(updated.fieldRenderers?.exampleMessagesAndAlts || (updated.fieldRenderers as any)?.aliChatAndAlts || {}),
+        exampleMessagesRule:
+          updated.fieldRenderers?.exampleMessagesAndAlts?.exampleMessagesRule ??
+          (updated.fieldRenderers as any)?.aliChatAndAlts?.aliChatRule ??
+          base.fieldRenderers.exampleMessagesAndAlts.exampleMessagesRule,
       },
     },
     imageGeneration: {
@@ -616,6 +620,54 @@ export function saveCustomPromptConfig(updated: Partial<PromptTemplateConfig>): 
 
 export function resetToDefault(): PromptTemplateConfig {
   return setActiveProfile("default");
+}
+
+/**
+ * Migrates legacy `aliChatAndAlts` / `aliChatRule` keys in all JSON preset files
+ * under CONFIG_DIR to `exampleMessagesAndAlts` / `exampleMessagesRule`.
+ */
+export function migrateLegacyPromptPresets(): { migratedFiles: string[]; skippedFiles: string[] } {
+  ensureConfigDir();
+  const migratedFiles: string[] = [];
+  const skippedFiles: string[] = [];
+
+  if (!fs.existsSync(CONFIG_DIR)) {
+    return { migratedFiles, skippedFiles };
+  }
+
+  const files = fs.readdirSync(CONFIG_DIR).filter((f) => f.endsWith(".json"));
+  for (const file of files) {
+    const filePath = path.join(CONFIG_DIR, file);
+    try {
+      const raw = fs.readFileSync(filePath, "utf-8");
+      const parsed = JSON.parse(raw);
+      const fr = parsed?.fieldRenderers;
+      if (fr && (fr.aliChatAndAlts || fr.exampleMessagesAndAlts?.aliChatRule !== undefined)) {
+        const legacy = fr.aliChatAndAlts || {};
+        const current = fr.exampleMessagesAndAlts || {};
+        fr.exampleMessagesAndAlts = {
+          guidance: current.guidance ?? legacy.guidance ?? "Write example messages (<START>) and alternate greetings.",
+          exampleMessagesRule: current.exampleMessagesRule ?? legacy.aliChatRule ?? current.aliChatRule ?? "",
+          altGreetingsRule: current.altGreetingsRule ?? legacy.altGreetingsRule ?? "",
+        };
+        delete fr.exampleMessagesAndAlts.aliChatRule;
+        delete fr.aliChatAndAlts;
+
+        fs.writeFileSync(filePath, JSON.stringify(parsed, null, 2), "utf-8");
+        migratedFiles.push(file);
+      } else {
+        skippedFiles.push(file);
+      }
+    } catch {
+      skippedFiles.push(file);
+    }
+  }
+
+  if (migratedFiles.length > 0) {
+    loadActiveConfig();
+  }
+
+  return { migratedFiles, skippedFiles };
 }
 
 export function getImageGenerationConfig(provider?: ProviderConfig): ImageGenerationConfig {
