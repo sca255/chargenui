@@ -4,6 +4,85 @@
 import type { ProviderConfig } from "../../types/provider";
 import { routeLLMJson } from "../llm/provider-router";
 
+const SYSTEMONE_CACHE_MAX_BYTES = 50 * 1024 * 1024; // 50 MB total cap
+const SYSTEMONE_CACHE_TTL_MS = 10 * 60 * 1000; // 10 minutes
+const SYSTEMONE_CACHE_MAX_REUSES = 2; // 1 initial response + 2 cached reuses = 3 total uses
+
+interface SystemOneCacheEntry<T> {
+  value: T;
+  bytes: number;
+  expiresAt: number;
+  usesRemaining: number;
+}
+
+class SystemOneCache {
+  private store = new Map<string, SystemOneCacheEntry<any>>();
+  private totalBytes = 0;
+
+  get<T>(key: string): T | undefined {
+    const entry = this.store.get(key);
+    if (!entry) return undefined;
+    if (Date.now() > entry.expiresAt) {
+      this.totalBytes -= entry.bytes;
+      this.store.delete(key);
+      return undefined;
+    }
+
+    entry.usesRemaining -= 1;
+    if (entry.usesRemaining <= 0) {
+      this.totalBytes -= entry.bytes;
+      this.store.delete(key);
+    } else {
+      // Refresh LRU order
+      this.store.delete(key);
+      this.store.set(key, entry);
+    }
+    return structuredClone(entry.value) as T;
+  }
+
+  set<T>(key: string, value: T, maxReuses: number = SYSTEMONE_CACHE_MAX_REUSES): void {
+    if (maxReuses <= 0) return;
+    const serialized = JSON.stringify(value) ?? "";
+    const bytes = (key.length + serialized.length) * 2;
+    if (bytes > SYSTEMONE_CACHE_MAX_BYTES) return;
+
+    const existing = this.store.get(key);
+    if (existing) {
+      this.totalBytes -= existing.bytes;
+      this.store.delete(key);
+    }
+
+    while (this.totalBytes + bytes > SYSTEMONE_CACHE_MAX_BYTES && this.store.size > 0) {
+      const oldestKey = this.store.keys().next().value;
+      if (oldestKey === undefined) break;
+      const oldest = this.store.get(oldestKey);
+      if (oldest) this.totalBytes -= oldest.bytes;
+      this.store.delete(oldestKey);
+    }
+
+    this.store.set(key, {
+      value: structuredClone(value),
+      bytes,
+      expiresAt: Date.now() + SYSTEMONE_CACHE_TTL_MS,
+      usesRemaining: maxReuses,
+    });
+    this.totalBytes += bytes;
+  }
+}
+
+const systemOneCache = new SystemOneCache();
+
+function canonicalStringify(value: unknown): string {
+  if (value === null || typeof value !== "object") {
+    return JSON.stringify(value);
+  }
+  if (Array.isArray(value)) {
+    return "[" + value.map(canonicalStringify).join(",") + "]";
+  }
+  const keys = Object.keys(value as Record<string, unknown>).sort();
+  return "{" + keys.map((k) => JSON.stringify(k) + ":" + canonicalStringify((value as Record<string, unknown>)[k])).join(",") + "}";
+}
+
 export type DecisionProviderType = "disabled" | "cloudflare" | "jev" | "custom_http";
 export type DecisionFallbackAction = "llm" | "cancel_step" | "pass_through";
 
@@ -14,6 +93,7 @@ export interface DecisionConfig {
   modelName?: string;
   fallbackAction?: DecisionFallbackAction;
   llmProvider?: ProviderConfig;
+  cacheMaxReuses?: number;
 }
 
 export interface DecideChoiceParams {
@@ -22,6 +102,7 @@ export interface DecideChoiceParams {
   questions?: Record<string, { instructions?: string; criteria?: Record<string, string> }>;
   config?: DecisionConfig;
   llmProvider?: ProviderConfig;
+  bypassCache?: boolean;
 }
 
 export interface DecideChoiceResult {
@@ -36,6 +117,7 @@ export interface DecideScoreParams {
   text: string;
   config?: DecisionConfig;
   llmProvider?: ProviderConfig;
+  bypassCache?: boolean;
 }
 
 export interface DecideScoreResult {
@@ -152,6 +234,18 @@ Output valid JSON only.`;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 20000); // 20s network timeout
 
+    const maxReuses = typeof cfg?.cacheMaxReuses === "number" && cfg.cacheMaxReuses >= 0
+      ? Math.floor(cfg.cacheMaxReuses)
+      : SYSTEMONE_CACHE_MAX_REUSES;
+    const cacheKey = `choice:${endpoint}:${canonicalStringify(payload)}`;
+    if (!params.bypassCache && maxReuses > 0) {
+      const cached = systemOneCache.get<DecideChoiceResult>(cacheKey);
+      if (cached) {
+        console.log(`[Decision Service] Cache hit for choice request (${payload.model})`);
+        return cached;
+      }
+    }
+
     console.log(`[Decision Service] Sending choice request to ${endpoint} with model: ${payload.model}`);
     const res = await fetch(endpoint, {
       method: "POST",
@@ -167,7 +261,11 @@ Output valid JSON only.`;
     }
 
     const data = await res.json() as any;
-    return normalizeChoiceResponse(data, params.schema);
+    const normalized = normalizeChoiceResponse(data, params.schema);
+    if (!params.bypassCache && maxReuses > 0) {
+      systemOneCache.set(cacheKey, normalized, maxReuses);
+    }
+    return normalized;
   } catch (err: any) {
     console.warn(`[Decision Service] Inaccessible or network error (${err?.message || err}). Triggering configured fallback.`);
     return handleFailure(err?.message || String(err));
@@ -249,6 +347,18 @@ Output STRICT JSON: { "score": 0.85 }`;
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 20000); // 20s timeout
 
+    const maxReuses = typeof cfg?.cacheMaxReuses === "number" && cfg.cacheMaxReuses >= 0
+      ? Math.floor(cfg.cacheMaxReuses)
+      : SYSTEMONE_CACHE_MAX_REUSES;
+    const cacheKey = `score:${endpoint}:${canonicalStringify(payload)}`;
+    if (!params.bypassCache && maxReuses > 0) {
+      const cached = systemOneCache.get<DecideScoreResult>(cacheKey);
+      if (cached) {
+        console.log(`[Decision Service] Cache hit for score request (${payload.model})`);
+        return cached;
+      }
+    }
+
     console.log(`[Decision Service] Sending score request to ${endpoint} with model: ${payload.model}`);
     const res = await fetch(endpoint, {
       method: "POST",
@@ -264,7 +374,11 @@ Output STRICT JSON: { "score": 0.85 }`;
     }
 
     const data = await res.json() as any;
-    return normalizeScoreResponse(data);
+    const normalized = normalizeScoreResponse(data);
+    if (!params.bypassCache && maxReuses > 0) {
+      systemOneCache.set(cacheKey, normalized, maxReuses);
+    }
+    return normalized;
   } catch (err: any) {
     console.warn(`[Decision Service] Score API inaccessible (${err?.message || err}). Triggering configured fallback.`);
     return handleScoreFailure(err?.message || String(err));

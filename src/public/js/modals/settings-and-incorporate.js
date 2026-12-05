@@ -394,6 +394,10 @@ export function openSettingsModal() {
     if (el.settingDecisionKey) el.settingDecisionKey.value = state.decisionConfig.apiKey || "";
     if (el.settingDecisionModel) el.settingDecisionModel.value = state.decisionConfig.modelName || "";
     if (el.settingDecisionFallback) el.settingDecisionFallback.value = state.decisionConfig.fallbackAction || "llm";
+    if (el.settingDecisionCacheReuses) {
+      const val = state.decisionConfig.cacheMaxReuses;
+      el.settingDecisionCacheReuses.value = (typeof val === "number" && val >= 0) ? String(val) : "2";
+    }
   }
   toggleDecisionFields();
 
@@ -514,6 +518,10 @@ el.btnSaveSettings?.addEventListener("click", () => {
     apiKey: el.settingDecisionKey?.value.trim() || "",
     modelName: el.settingDecisionModel?.value.trim() || "",
     fallbackAction: el.settingDecisionFallback?.value || "llm",
+    cacheMaxReuses: (() => {
+      const parsed = parseInt(el.settingDecisionCacheReuses?.value ?? "2", 10);
+      return Number.isFinite(parsed) && parsed >= 0 ? parsed : 2;
+    })(),
   };
 
   localStorage.setItem("chargen_provider_config", JSON.stringify(state.provider));

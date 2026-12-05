@@ -512,6 +512,7 @@ export const el = {
   settingDecisionKey: document.getElementById("setting-decision-key"),
   settingDecisionModel: document.getElementById("setting-decision-model"),
   settingDecisionFallback: document.getElementById("setting-decision-fallback"),
+  settingDecisionCacheReuses: document.getElementById("setting-decision-cache-reuses"),
   groupDecisionEndpoint: document.getElementById("group-decision-endpoint"),
   groupDecisionKey: document.getElementById("group-decision-key"),
   groupDecisionModel: document.getElementById("group-decision-model"),

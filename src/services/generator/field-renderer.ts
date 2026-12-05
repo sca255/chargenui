@@ -204,6 +204,86 @@ MANDATORY RULES:
   return normalizeRpMacros(raw.trim(), charName);
 }
 
+const GREETING_HUMAN_CRAFT_RULES = `NATURAL HUMAN PROSE & DIALOGUE CRAFT (CRITICAL):
+- WRITE LIKE A HUMAN AUTHOR, NOT AN AI: Use plain, concrete, lived-in prose. Avoid melodrama, purple prose, and overwritten metaphors.
+- BANNED AI CLICHÉS: NEVER use "a shiver ran down", "the air was thick with", "a mix of [emotion] and [emotion]", "couldn't help but", "unspoken tension", "breath hitched", "eyes widened", "weight of the moment", or "let out a breath they didn't know they were holding".
+- NATURAL DIALOGUE: Characters speak like real people—use contractions, casual rhythms, clipped answers, deflections, or subtext. Never have a character monologue their personality, backstory, or feelings out loud.
+- SHOW THROUGH CONCRETE ACTION: Ground the scene in specific physical micro-actions (setting down a cup, wiping hands on a towel, checking a lock, leaning against a doorframe) rather than abstract emotional summary.
+- MANDATORY THIRD-PERSON LIMITED POV: Write in voiced third-person limited narration filtered through {{char}}'s sensory lens ("{{char}} walked", "her hand"). NEVER write in first person ("I walked", "my hand").
+- MANDATORY DOUBLE QUOTES FOR DIALOGUE: Wrap all spoken dialogue in standard DOUBLE QUOTES ("..."). NEVER use single quotes ('...') for spoken dialogue.
+- IN-MEDIAS-RES & AGENCY: Start mid-moment in an active scene (never {{user}} walking into a room where {{char}} sits at a desk saying "You are late"). Preserve {{char}}'s initial tension/defenses, NEVER puppeteer {{user}}, and end on a natural opening for {{user}} to respond.`;
+
+async function renderSingleGreeting(params: {
+  spine: AuthoringSpine;
+  provider: ProviderConfig;
+  botMode?: "single" | "multi_character" | "rpg_world";
+  storyArc?: string;
+  actLabel: string;
+  scenarioContext?: string;
+  existingGreetings?: string[];
+  maxTokens?: number;
+}): Promise<string> {
+  const { spine, provider, botMode = "single", storyArc, actLabel, scenarioContext, existingGreetings = [], maxTokens = 4096 } = params;
+  const cfg = getEffectivePromptConfig(provider);
+  const charName = spine?.name || "Character";
+  const sf = spine?.scene_frame || { setting: "", atmosphere: "", scene_objective: "" };
+  const rg = spine?.reaction_gradient || { wont: "", craves: "", neutral: "", will: "", trust_gate: "" };
+  const v = spine?.voice || { cadence: "", dialect_register: "", signature_lexicon: [], forbidden_words: [], quirks: [] };
+  const presetRule = cfg.fieldRenderers?.scenarioAndFirstMes?.firstMesRule || "";
+
+  const previousSummaries = existingGreetings.length > 0
+    ? `\nPREVIOUS GREETINGS ALREADY WRITTEN (DO NOT REPEAT THESE SETTINGS, LINES, OR BEATS):\n${existingGreetings.map((g, idx) => `[Greeting ${idx + 1}]: ${g.slice(0, 260).replace(/\s+/g, " ")}...`).join("\n")}\n`
+    : "";
+
+  const modeRules = botMode === "multi_character"
+    ? `MULTI-CHARACTER OPENING RULES:
+- Involve multiple cast members speaking and acting in the scene.
+- Use third-person narration and attribute spoken dialogue clearly (e.g. Lyra scoffed, "..." / Valen stepped forward, "...").
+- Showcase lively inter-character banter or friction before or as they address {{user}}.\n`
+    : botMode === "rpg_world"
+    ? `RPG WORLD OPENING RULES:
+- Sensory-rich opening describing the immediate environment, nearby NPCs, or hazards.
+- Introduce the immediate dilemma or crossroads {{user}} faces upon arrival.
+- Conclude with: "**What do you do?**"\n`
+    : "";
+
+  const prompt = `You are an elite fiction author writing ONE opening greeting (${actLabel}) for an uncensored roleplay card.
+
+THE AUTHORING SPINE:
+- Character: ${charName}
+- Archetype: ${spine?.archetype || "Unspecified"}
+- Central Contradiction: ${spine?.central_contradiction || "Unspecified"}
+- Voice: ${v.cadence || "Standard"} (${v.dialect_register || "Standard"})
+- Signature Lexicon: ${(v.signature_lexicon || []).join(", ") || "None"}
+- Forbidden Words: ${(v.forbidden_words || []).join(", ") || "None"}
+- Quirks: ${(v.quirks || []).join(", ") || "None"}
+- Stance Toward {{user}}: ${spine?.stance_toward_user || "Neutral"}
+- Reaction Gradient: WON'T: ${rg.wont || "None"} | CRAVES: ${rg.craves || "None"} | WILL: ${rg.will || "None"}
+- Scene Frame: ${sf.setting || "Unspecified"} | Atmosphere: ${sf.atmosphere || "Tense"} | Objective: ${sf.scene_objective || "Evaluate {{user}}"}
+${scenarioContext ? `- Current Scenario Frame: ${scenarioContext}\n` : ""}${storyArc ? `\nSTORY ARC & NARRATIVE TRAJECTORY:\n${storyArc}\n- This greeting MUST represent **${actLabel}** of the story arc.\n` : ""}${previousSummaries}
+${modeRules}${getGenreFidelityDirective(spine?.archetype, (spine?.tags || []).join(" "), spine?.stance_toward_user, sf.atmosphere, sf.scene_objective)}
+${presetRule ? `\nPRESET GREETING GUIDANCE:\n${presetRule}\n` : ""}
+${GREETING_HUMAN_CRAFT_RULES}
+
+LENGTH & FORMAT:
+- Write 2 well-crafted, natural paragraphs (approx. 150–260 words total).
+- Output STRICT JSON:
+{
+  "greeting": "The complete 2-paragraph opening greeting"
+}`;
+
+  const res = await routeLLMJson<{ greeting: string }>(
+    provider,
+    [
+      { role: "system" as const, content: cfg.systemPrompt },
+      { role: "user" as const, content: prompt },
+    ],
+    { maxTokens }
+  );
+
+  return normalizeDialogueQuotes(normalizeRpMacros(res.greeting || "", charName));
+}
+
 /**
  * Renders Scenario and First Message from the Spine
  */
@@ -217,75 +297,47 @@ export async function renderScenarioAndFirstMessage(
   const cfg = getEffectivePromptConfig(provider);
   const charName = spine?.name || "Character";
   const sf = spine?.scene_frame || { setting: "", atmosphere: "", scene_objective: "" };
-  const v = spine?.voice || { cadence: "", dialect_register: "", signature_lexicon: [], forbidden_words: [], quirks: [] };
 
-  const prompt = `You are an elite fiction author crafting the SCENARIO and opening FIRST MESSAGE for an uncensored roleplay card from the Authoring Spine.
+  const scenarioPrompt = `You are an elite fiction author crafting the SCENARIO stage frame for an uncensored roleplay card from the Authoring Spine.
 
 THE AUTHORING SPINE:
 - Character: ${charName}
 - Archetype: ${spine?.archetype || "Unspecified"}
-- Central Contradiction: ${spine?.central_contradiction || "Unspecified"}
-- Voice: ${v.cadence || "Standard"} (${v.dialect_register || "Standard"})
-- Quirks: ${(v.quirks || []).join(", ") || "None"}
 - Stance Toward {{user}}: ${spine?.stance_toward_user || "Neutral"}
 - Scene Frame:
   * Location & Setting: ${sf.setting || "Unspecified setting"}
   * Atmosphere: ${sf.atmosphere || "Tense and charged"}
   * Scene-Objective: ${sf.scene_objective || "Evaluate {{user}}"}
-${storyArc ? `\nSTORY ARC & NARRATIVE TRAJECTORY (MANDATORY - SCENARIO AND FIRST MESSAGE MUST ADHERE TO THIS):\n${storyArc}\n\nCRITICAL INSTRUCTION: The scenario and first message MUST serve as the inciting incident / entry point of ACT 1 of THIS SPECIFIC story arc. Do NOT write a generic opening. The scene must:\n- Specifically embody Act 1 (the initial situation, stakes, or catalyst that launches this arc trajectory)\n- Position {{char}} and {{user}} in the correct relationship dynamic for Act 1's beginning\n- Set up the central conflict or question that the subsequent acts will explore\n- NEVER skip ahead to subsequent acts (Act 2, Act 3, etc. are reserved for alternate greetings and roleplay progression)\n- NEVER ignore or contradict the declared story arc\n` : ""}
-
-REQUIREMENTS:
-${
-  botMode === "multi_character"
-    ? `MULTI-CHARACTER SCENARIO & FIRST MESSAGE RULES:
-- SCENARIO: Neutral third-person stage frame establishing where the cast is gathered, what active task or tension they are engaged in, and their immediate relationship with {{user}}.
-- FIRST MESSAGE:
-  * Involve multiple cast members speaking and acting in the scene.
-  * Use third-person narration. Attribute spoken dialogue clearly to members (e.g. Lyra scoffed, "..." / Valen stepped forward, "...").
-  * Showcase lively inter-character banter or friction between members before or as they address {{user}}.
-  * Wrap ALL spoken dialogue in standard DOUBLE QUOTES ("...").
-  * Strict ZERO puppeteering of {{user}}.\n`
-    : botMode === "rpg_world"
-    ? `RPG WORLD SCENARIO & FIRST MESSAGE RULES:
-- SCENARIO: Stage frame establishing the immediate world setting, current location, active situation, and the inciting incident confronting {{user}}.
-- FIRST MESSAGE:
-  * Cinematic, sensory-rich Turn-0 opening describing the immediate environment (sounds, weather, lighting, physical details).
-  * Introduce the immediate dilemma, encounter, or crossroads {{user}} faces upon arrival.
-  * Introduce any nearby NPCs or environmental hazards.
-  * Conclude the message with a bold action prompt inviting player agency:
-    "**What do you do?**"
-  * STRICT ZERO puppeteering of {{user}}.\n`
-    : ""
-}
-${getGenreFidelityDirective(spine?.archetype, (spine?.tags || []).join(" "), spine?.stance_toward_user, sf.atmosphere, sf.scene_objective)}
-
-1. SCENARIO:
-   - ${cfg.fieldRenderers?.scenarioAndFirstMes?.scenarioRule || "Neutral third-person stage frame ending with Scene-objective:"}
-2. FIRST MESSAGE:
-   - ${cfg.fieldRenderers?.scenarioAndFirstMes?.firstMesRule || "Atmospheric opening message in character's voice and perspective."}
-   - MANDATORY THIRD-PERSON LIMITED POV: Write in voiced third-person limited narration filtered through {{char}}'s sensory lens. NEVER write in first person ("I walked", "my hand"). Always use third person ("{{char}} walked", "her hand"). The narration reflects {{char}}'s perspective and voice, but is written in third person.
-   - MANDATORY DOUBLE QUOTES FOR DIALOGUE: All spoken dialogue must strictly be wrapped in standard DOUBLE QUOTES (e.g. "What are you doing?"). NEVER use single quotes ('...') for spoken dialogue, as roleplay frontends (Lumiverse, SillyTavern) require double quotes for syntax highlighting.
-   - STAGING DIVERSITY: Ground the scene dynamically in an active moment together (e.g. already in-media-res mid-routine, preparing food, side-by-side, sorting supplies, or physical proximity). STRICTLY BANNED SCENE CLICHÉ: Do NOT default to {{user}} walking into a room where {{char}} is waiting at a desk and saying 'You are late'.
-   - PRESERVE INITIAL TENSION (NO PREMATURE SURRENDER): On Turn 0, {{char}} MUST maintain their defensive armor, bratty front, professional dignity, or haughty mask. NEVER have {{char}} break down, beg for discipline, or prematurely surrender on Turn 0 before {{user}} has acted.
-   - GROUNDED PROVOCATIONS: Provocations, teasing, and bratty behavior must fit the relationship context realistically (tactile teasing, stubborn defiance, invading personal space, withholding attention) rather than cartoonish property destruction.
-   - RELATIONSHIP VOCABULARY FIDELITY: Keep terms of address and internal narration faithful to the established dynamic (marriage, arranged pact, domestic authority). Do NOT inject 24/7 BDSM jargon ('my master', 'slave') into domestic romance or slice-of-life.
+${storyArc ? `\nSTORY ARC (ACT 1 ENTRY):\n${storyArc}\n` : ""}
+REQUIREMENT:
+- ${cfg.fieldRenderers?.scenarioAndFirstMes?.scenarioRule || "Neutral third-person stage frame ending with Scene-objective:"}
 
 Output STRICT JSON:
 {
-  "scenario": "Framed stage setting concluding with Scene-objective: ...",
-  "first_mes": "Multi-paragraph atmospheric opening message in {{char}}'s voice and perspective"
+  "scenario": "Framed stage setting concluding with Scene-objective: ..."
 }`;
 
-  const messages = [
-    { role: "system" as const, content: cfg.systemPrompt },
-    { role: "user" as const, content: prompt },
-  ];
+  const scenarioRes = await routeLLMJson<{ scenario: string }>(
+    provider,
+    [
+      { role: "system" as const, content: cfg.systemPrompt },
+      { role: "user" as const, content: scenarioPrompt },
+    ],
+    { maxTokens: Math.min(maxTokens, 4096) }
+  );
 
-  const res = await routeLLMJson<{ scenario: string; first_mes: string }>(provider, messages, { maxTokens });
-  return {
-    scenario: normalizeRpMacros(res.scenario || "", charName),
-    first_mes: normalizeDialogueQuotes(normalizeRpMacros(res.first_mes || "", charName)),
-  };
+  const scenario = normalizeRpMacros(scenarioRes.scenario || "", charName);
+  const first_mes = await renderSingleGreeting({
+    spine,
+    provider,
+    botMode,
+    storyArc,
+    actLabel: "Act 1 (Main Opening / Inciting Incident)",
+    scenarioContext: scenario,
+    maxTokens: Math.min(maxTokens, 4096),
+  });
+
+  return { scenario, first_mes };
 }
 
 /**
@@ -305,9 +357,7 @@ export async function renderExampleMsgsAndAlts(
   const v = spine?.voice || { cadence: "", dialect_register: "", signature_lexicon: [], forbidden_words: [], quirks: [] };
   const targetAltCount = Math.max(1, Math.floor(minAltGreetings || 3));
 
-  const sampleAltPlaceholders = Array.from({ length: targetAltCount }, (_, i) => `    { "phase": "Phase/Turning Point label (e.g., Inciting Incident, First Confrontation, Midpoint Reveal, Crisis, Alternative: Betrayal)", "greeting": "Complete multi-paragraph Alternate Opening ${i + 1} as voiced scene" }`).join(",\n");
-
-  const prompt = `You are an elite dialogue specialist rendering the EXAMPLE DIALOGUES (Example Messages) and ALTERNATE GREETINGS from the Authoring Spine.
+  const examplePrompt = `You are an elite dialogue specialist rendering the EXAMPLE DIALOGUES (mes_example) from the Authoring Spine.
 
 THE AUTHORING SPINE:
 - Character: ${charName}
@@ -322,170 +372,58 @@ THE AUTHORING SPINE:
 - Signature Lexicon: ${(v.signature_lexicon || []).join(", ") || "None"}
 - Forbidden Words: ${(v.forbidden_words || []).join(", ") || "None"}
 - Quirks: ${(v.quirks || []).join(", ") || "None"}
-${storyArc ? `\nSTORY ARC & NARRATIVE TRAJECTORY (MANDATORY - EVERY ALTERNATE GREETING MUST ADHERE TO THIS):\n${storyArc}\n\nCRITICAL INSTRUCTION: The main first_mes already represents ACT 1 of the story arc. Each of the ${targetAltCount} alternate greetings MUST be a distinct entry point representing SUBSEQUENT ACTS or branching escalations (Act 2, Act 3, Act 4, etc., or crisis/turning points) of THIS SPECIFIC story arc. Do NOT duplicate Act 1's initial meeting.
 
-ENFORCEMENT RULES:
-1. SEQUENTIAL ACT & PHASE MAPPING: Since the main first_mes covers Act 1, Alternate Greeting 1 corresponds to Act 2, Alternate Greeting 2 corresponds to Act 3, and so on, continuing through the arc's acts and climax/epilogue turning points. For EACH greeting, you MUST identify which specific act or turning point it represents.
-2. SCENE CONTEXT FIDELITY: The setting, stakes, character emotional state, and {{user}} relationship dynamic in each greeting MUST logically derive from that specific subsequent arc phase.
-3. NO GENERIC OPENINGS: BANNED - "sitting on edge of bed", "walking into tavern", "waking up in morning", "training in courtyard" unless the STORY ARC explicitly takes place there at that phase.
-4. CHARACTER CONSISTENCY: {{char}}'s voice, defenses, vocabulary, and stance toward {{user}} must match the arc phase's emotional stakes.
-5. NEVER IGNORE OR CONTRADICT the declared story arc.
-
-VALIDATION CHECKLIST (apply to each greeting before output):
-- [ ] Does this greeting map to a subsequent phase or distinct act (Act 2+, turning point, or branch) of the declared arc?
-- [ ] Does the scene setting match that arc phase's location/context?
-- [ ] Are the emotional stakes appropriate for that arc phase?
-- [ ] Is {{char}}'s behavior consistent with their arc-phase mindset?
-- [ ] Would this greeting make sense as an entry point for a player joining at that story moment?
-` : ""}
 REQUIREMENTS:
 ${
   botMode === "multi_character"
-    ? `MULTI-CHARACTER DIALOGUE & ALTERNATE GREETING RULES:
-1. EXAMPLE DIALOGUES (mes_example):
-   Format with <START> blocks featuring multiple characters interacting with {{user}} and each other:
-   <START>
-   {{user}}: "What is our next move?"
-   CharacterA: "We take the high ground and wait for dark." She checks her quiver with steady hands.
-   CharacterB: "And freeze while their patrols double?" He laughs dryly. "We breach now."
-   Showcase contrasting speech rhythms, differing opinions, and banter between members.
-2. ALTERNATE GREETINGS:
-   At least ${targetAltCount} distinct opening scenarios placing the cast and {{user}} in different locations, stakes, and dynamics.\n`
+    ? `MULTI-CHARACTER EXAMPLE DIALOGUES:
+Format with <START> blocks featuring multiple characters interacting with {{user}} and each other:
+<START>
+{{user}}: "What is our next move?"
+CharacterA: "We take the high ground and wait for dark." She checks her quiver with steady hands.
+CharacterB: "And freeze while their patrols double?" He laughs dryly. "We breach now."\n`
     : botMode === "rpg_world"
-    ? `RPG WORLD DIALOGUE & ALTERNATE GREETING RULES:
-1. EXAMPLE DIALOGUES (mes_example):
-   Format with <START> blocks showing Player-Action followed by GM-Reactive-Narration:
-   <START>
-   {{user}}: [Player statement or action]
-   {{char}}: [Atmospheric GM narration of environmental reaction, NPC response, and consequences, concluding with **What do you do?**]
-2. ALTERNATE GREETINGS:
-   At least ${targetAltCount} distinct alternate starting points or campaign hooks in this world, each concluding with "**What do you do?**".\n`
-    : ""
-}
-${getGenreFidelityDirective(spine?.archetype, (spine?.tags || []).join(" "), spine?.stance_toward_user, rg.craves)}
-
-1. EXAMPLE DIALOGUES (mes_example):
-   - ${cfg.fieldRenderers?.exampleMessagesAndAlts?.exampleMessagesRule || "Strict Example Messages convention: <START> blocks with {{user}}: and {{char}}:."}
-   - ANTI-ROBOTIC MANDATE: STRICTLY NEVER make {{char}} talk like a calculator, thesaurus, or Spock caricature. FORBIDDEN in domestic dialogue: "statistical anomaly", "mathematically unsound", "altering my trajectory", "nutrient density", "inefficiency of your chaos". Smart characters speak with natural contractions, dry brevity, and grounded human cadence.
-2. ALTERNATE GREETINGS (alternate_greetings):
-    - ${targetAltCount > 3 ? `You MUST generate EXACTLY ${targetAltCount} alternate greetings in the array.` : (cfg.fieldRenderers?.exampleMessagesAndAlts?.altGreetingsRule || `At least ${targetAltCount} distinct opening scenes in voiced narration tailored organically to {{char}}'s setting and dynamic.`)}
-    - **LENGTH: Each greeting MUST be exactly 2 paragraphs, richly sensory, and equal in depth to a main first_mes. NOT a short blurb.** Ground the scene dynamically in an active moment together. Vary physical locations, times of day, and emotional stakes across the greetings.
-    - PRESERVE INITIAL TENSION: On Turn 0, {{char}} MUST maintain their defensive armor, professional dignity, or bratty front; do not allow premature surrender or instant breakdown.
-
-Output STRICT JSON — The "alternate_greetings" array MUST have EXACTLY ${targetAltCount} entries:
-{
-  "mes_example": "<START>\\n{{user}}: [Prompt 1]\\n{{char}}: [Voiced response]\\n<START>\\n{{user}}: [Prompt 2]\\n{{char}}: [Voiced response]...",
-  "alternate_greetings": [
-${sampleAltPlaceholders}
-  ]
-}`;
-
-  const messages = [
-    { role: "system" as const, content: cfg.systemPrompt },
-    { role: "user" as const, content: prompt },
-  ];
-
-  // If requesting more than 6 greetings, generate in sequential batches to prevent LLM context truncation or early stopping
-  if (targetAltCount > 6) {
-    console.log(`[renderExampleMsgsAndAlts] Large request (${targetAltCount} greetings). Generating in batches of up to 6...`);
-    const initialBatchCount = Math.min(6, targetAltCount);
-    const initialPlaceholders = Array.from({ length: initialBatchCount }, (_, i) => `    { "phase": "Phase/Turning Point label", "greeting": "Complete multi-paragraph Alternate Opening ${i + 1} as voiced scene" }`).join(",\n");
-    const initialPrompt = prompt.replace(sampleAltPlaceholders, initialPlaceholders)
-      .replace(new RegExp(`EXACTLY ${targetAltCount}`, "g"), `EXACTLY ${initialBatchCount}`)
-      .replace(new RegExp(`At least ${targetAltCount}`, "g"), `At least ${initialBatchCount}`);
-
-    const initialRes = await routeLLMJson<{ mes_example: string; alternate_greetings: Array<{ phase: string; greeting: string }> | string[] }>(
-      provider,
-      [{ role: "system" as const, content: cfg.systemPrompt }, { role: "user" as const, content: initialPrompt }],
-      { maxTokens }
-    );
-
-    const accumulatedAlts: string[] = [];
-    const rawFirst = initialRes.alternate_greetings || [];
-    if (Array.isArray(rawFirst)) {
-      for (const item of rawFirst) {
-        if (typeof item === "string") accumulatedAlts.push(normalizeDialogueQuotes(normalizeRpMacros(item, charName)));
-        else if (item && typeof item.greeting === "string") accumulatedAlts.push(normalizeDialogueQuotes(normalizeRpMacros(item.greeting, charName)));
-      }
-    }
-
-    let currentStartIdx = accumulatedAlts.length + 1;
-    while (accumulatedAlts.length < targetAltCount) {
-      const remainingNeeded = targetAltCount - accumulatedAlts.length;
-      const thisBatchSize = Math.min(6, remainingNeeded);
-      console.log(`[renderExampleMsgsAndAlts] Generating batch: openings ${currentStartIdx} to ${currentStartIdx + thisBatchSize - 1} of ${targetAltCount}...`);
-
-      const batchPlaceholders = Array.from({ length: thisBatchSize }, (_, i) => `    { "phase": "Phase/Turning Point label", "greeting": "Complete multi-paragraph Alternate Opening ${currentStartIdx + i} as voiced scene" }`).join(",\n");
-      const continuationPrompt = `You are continuing the generation of ALTERNATE GREETINGS for ${charName}.
-We have already created the first ${accumulatedAlts.length} greetings.
-
-THE AUTHORING SPINE & VOICE:
-- Character: ${charName}
-- Archetype: ${spine?.archetype || "Unspecified"}
-- Voice: ${v.cadence || "Standard"} (${v.dialect_register || "Standard"})
-- Signature Lexicon: ${(v.signature_lexicon || []).join(", ") || "None"}
-${storyArc ? `\nSTORY ARC:\n${storyArc}\n` : ""}
-
-REQUIREMENTS:
-- Generate the NEXT ${thisBatchSize} distinct alternate greetings (Openings ${currentStartIdx} to ${currentStartIdx + thisBatchSize - 1}).
-- LENGTH: Each greeting MUST be exactly 2 paragraphs, richly sensory, voiced third-person limited narration.
-- Do NOT repeat previously used scenes. Continue exploring different phases or turning points of the story arc.
+    ? `RPG WORLD EXAMPLE DIALOGUES:
+Format with <START> blocks showing Player-Action followed by GM-Reactive-Narration:
+<START>
+{{user}}: [Player statement or action]
+{{char}}: [Atmospheric GM narration of environmental reaction, NPC response, and consequences, concluding with **What do you do?**]\n`
+    : `- ${cfg.fieldRenderers?.exampleMessagesAndAlts?.exampleMessagesRule || "Strict Example Messages convention: <START> blocks with {{user}}: and {{char}}:."}\n`
+}${getGenreFidelityDirective(spine?.archetype, (spine?.tags || []).join(" "), spine?.stance_toward_user, rg.craves)}
+- ANTI-ROBOTIC MANDATE: Characters speak with natural contractions, dry brevity, and grounded human cadence.
 
 Output STRICT JSON:
 {
-  "alternate_greetings": [
-${batchPlaceholders}
-  ]
+  "mes_example": "<START>\\n{{user}}: [Prompt 1]\\n{{char}}: [Voiced response]\\n<START>\\n{{user}}: [Prompt 2]\\n{{char}}: [Voiced response]..."
 }`;
 
-      try {
-        const batchRes = await routeLLMJson<{ alternate_greetings: Array<{ phase: string; greeting: string }> | string[] }>(
-          provider,
-          [{ role: "system" as const, content: cfg.systemPrompt }, { role: "user" as const, content: continuationPrompt }],
-          { maxTokens }
-        );
-        const rawBatch = batchRes.alternate_greetings || [];
-        let addedThisBatch = 0;
-        if (Array.isArray(rawBatch)) {
-          for (const item of rawBatch) {
-            let text = "";
-            if (typeof item === "string") text = item;
-            else if (item && typeof item.greeting === "string") text = item.greeting;
-            if (text && text.trim()) {
-              accumulatedAlts.push(normalizeDialogueQuotes(normalizeRpMacros(text, charName)));
-              addedThisBatch++;
-            }
-          }
-        }
-        if (addedThisBatch === 0) {
-          console.warn("[renderExampleMsgsAndAlts] Batch returned no new greetings. Breaking loop to prevent infinite retry.");
-          break;
-        }
-        currentStartIdx = accumulatedAlts.length + 1;
-      } catch (batchErr) {
-        console.error("[renderExampleMsgsAndAlts] Error generating batch of greetings:", batchErr);
-        break;
-      }
-    }
+  const exampleRes = await routeLLMJson<{ mes_example: string }>(
+    provider,
+    [
+      { role: "system" as const, content: cfg.systemPrompt },
+      { role: "user" as const, content: examplePrompt },
+    ],
+    { maxTokens: Math.min(maxTokens, 8192) }
+  );
 
-    return {
-      mes_example: normalizeDialogueQuotes(normalizeRpMacros(initialRes.mes_example || "", charName)),
-      alternate_greetings: accumulatedAlts,
-    };
+  const alternate_greetings: string[] = [];
+  for (let i = 0; i < targetAltCount; i++) {
+    const greeting = await renderSingleGreeting({
+      spine,
+      provider,
+      botMode,
+      storyArc,
+      actLabel: `Act ${i + 2} (Alternate Opening ${i + 1} of ${targetAltCount})`,
+      existingGreetings: alternate_greetings,
+      maxTokens: Math.min(maxTokens, 4096),
+    });
+    if (greeting && greeting.trim()) {
+      alternate_greetings.push(greeting);
+    }
   }
 
-  const res = await routeLLMJson<{ mes_example: string; alternate_greetings: Array<{ phase: string; greeting: string }> | string[] }>(provider, messages, { maxTokens });
-  const rawAlts = res.alternate_greetings || [];
-  const normalizedAlts = Array.isArray(rawAlts)
-    ? rawAlts.map((item: any) => {
-        if (typeof item === "string") return normalizeDialogueQuotes(normalizeRpMacros(item, charName));
-        if (item && typeof item.greeting === "string") return normalizeDialogueQuotes(normalizeRpMacros(item.greeting, charName));
-        return "";
-      }).filter(Boolean)
-    : [];
-  
   return {
-    mes_example: normalizeDialogueQuotes(normalizeRpMacros(res.mes_example || "", charName)),
-    alternate_greetings: normalizedAlts,
+    mes_example: normalizeDialogueQuotes(normalizeRpMacros(exampleRes.mes_example || "", charName)),
+    alternate_greetings,
   };
 }
