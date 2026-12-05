@@ -440,6 +440,10 @@ ApplicationWindow {
                 if (root.naturalIdea && root.naturalIdea.origin_prompt) {
                     nlPromptArea.text = root.naturalIdea.origin_prompt;
                 }
+                if (root.naturalIdea && root.naturalIdea.visual_seed_image) {
+                    root.nlAttachedVisionImage = root.naturalIdea.visual_seed_image;
+                    root.nlAttachedVisionImageNotes = root.naturalIdea.visual_seed_notes || "";
+                }
             } catch(e) {
                 console.error("Failed to parse natural idea JSON: " + e);
             }
@@ -5008,7 +5012,10 @@ ApplicationWindow {
                                 }
                                 onClicked: {
                                     if (root.naturalIdea && typeof backend !== "undefined" && backend) {
-                                        var raw = JSON.stringify(root.naturalIdea);
+                                        var ideaCopy = Object.assign({}, root.naturalIdea);
+                                        if (root.nlAttachedVisionImage) ideaCopy.visual_seed_image = root.nlAttachedVisionImage;
+                                        if (root.nlAttachedVisionImageNotes && root.nlAttachedVisionImageNotes.trim()) ideaCopy.visual_seed_notes = root.nlAttachedVisionImageNotes.trim();
+                                        var raw = JSON.stringify(ideaCopy);
                                         var id = backend.addToGrimoire(raw, "natural_language", nlPromptArea.text.trim());
                                         if (id) backend.enqueueGrimoireItem(id);
                                     }
@@ -6883,7 +6890,10 @@ ApplicationWindow {
                                 }
                                 onClicked: {
                                     if (root.agentIdea && typeof backend !== "undefined" && backend) {
-                                        var raw = JSON.stringify(root.agentIdea);
+                                        var ideaCopy = Object.assign({}, root.agentIdea);
+                                        if (root.agentAttachedVisionImage) ideaCopy.visual_seed_image = root.agentAttachedVisionImage;
+                                        if (root.agentAttachedVisionImageNotes && root.agentAttachedVisionImageNotes.trim()) ideaCopy.visual_seed_notes = root.agentAttachedVisionImageNotes.trim();
+                                        var raw = JSON.stringify(ideaCopy);
                                         var id = backend.addToGrimoire(raw, "agent");
                                         if (id) backend.enqueueGrimoireItem(id);
                                     }

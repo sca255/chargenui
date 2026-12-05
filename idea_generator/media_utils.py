@@ -6,6 +6,8 @@ Supports:
 3. Clean MIME type resolution and base64 / file URL generation.
 """
 
+import io
+import math
 import os
 import sys
 import base64
@@ -63,7 +65,7 @@ def get_image_mime(file_path: str) -> str:
     return "image/jpeg"
 
 
-def load_media_payload(file_path: str, max_video_size_mb: int = 40) -> Optional[Dict[str, Any]]:
+def load_media_payload(file_path: str, max_video_size_mb: int = 40, max_image_dim: int = 1024) -> Optional[Dict[str, Any]]:
     """
     Constructs an API-ready multimodal payload for llama-server.
     For videos: creates a native `input_video` block (data URL or file:// URI).
@@ -105,19 +107,47 @@ def load_media_payload(file_path: str, max_video_size_mb: int = 40) -> Optional[
     # Image file
     mime = get_image_mime(clean_path)
     try:
-        with open(clean_path, "rb") as img_f:
-            b64 = base64.b64encode(img_f.read()).decode("ascii")
-            data_url = f"data:{mime};base64,{b64}"
-            return {
-                "type": "image",
-                "native_block": {
-                    "type": "image_url",
-                    "image_url": {
-                        "url": data_url
-                    }
-                },
-                "data_url": data_url
-            }
+        raw_bytes = None
+        if max_image_dim and max_image_dim > 0:
+            try:
+                from PIL import Image
+                with Image.open(clean_path) as img:
+                    max_side = max(img.width, img.height)
+                    if max_side > max_image_dim:
+                        factor = math.ceil(max_side / max_image_dim)
+                        new_w = max(1, img.width // factor)
+                        new_h = max(1, img.height // factor)
+                        img = img.resize((new_w, new_h), Image.Resampling.LANCZOS)
+                        buf = io.BytesIO()
+                        has_alpha = img.mode in ("RGBA", "LA") or (img.mode == "P" and "transparency" in img.info)
+                        if has_alpha:
+                            img.save(buf, format="PNG", optimize=True)
+                            mime = "image/png"
+                        else:
+                            if img.mode != "RGB":
+                                img = img.convert("RGB")
+                            img.save(buf, format="JPEG", quality=88, optimize=True)
+                            mime = "image/jpeg"
+                        raw_bytes = buf.getvalue()
+            except Exception as resize_err:
+                print(f"[Media] Image resize skipped, using original: {resize_err}")
+
+        if raw_bytes is None:
+            with open(clean_path, "rb") as img_f:
+                raw_bytes = img_f.read()
+
+        b64 = base64.b64encode(raw_bytes).decode("ascii")
+        data_url = f"data:{mime};base64,{b64}"
+        return {
+            "type": "image",
+            "native_block": {
+                "type": "image_url",
+                "image_url": {
+                    "url": data_url
+                }
+            },
+            "data_url": data_url
+        }
     except Exception as e:
         print(f"[Media] Failed loading image: {e}")
         return None

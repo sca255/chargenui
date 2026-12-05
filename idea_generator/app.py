@@ -357,6 +357,10 @@ class Backend(QObject):
                     c["origin_prompt"] = origin_prompt.strip()
                 if origin_prompt and not item.get("origin_prompt"):
                     item["origin_prompt"] = origin_prompt.strip()
+                if data.get("visual_seed_image") and not c.get("visual_seed_image"):
+                    c["visual_seed_image"] = data["visual_seed_image"]
+                if data.get("visual_seed_notes") and not c.get("visual_seed_notes"):
+                    c["visual_seed_notes"] = data["visual_seed_notes"]
                 self._save_grimoire()
                 return item.get("id", "")
 
@@ -1316,6 +1320,8 @@ class Backend(QObject):
                 result["origin_prompt"] = effective_prompt
                 if image_path:
                     result["visual_seed_image"] = image_path
+                if image_notes and image_notes.strip():
+                    result["visual_seed_notes"] = image_notes.strip()
                 self._add_to_grimoire_silent(result, source="natural_language", origin_prompt=effective_prompt)
                 result_json = json.dumps(result, ensure_ascii=False)
                 self.naturalIdeaReceived.emit(result_json)
