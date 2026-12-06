@@ -24,21 +24,36 @@ NEGATIVE PROMPT CONVENTIONS:
 - Default negative filters: worst quality, low quality, blurry, deformed anatomy, extra digits, text, watermark.`,
   models: {
     anima: {
-      guidance: `TARGET MODEL: CIRCLERSTONE LABS ANIMA / COSMOS-PREDICT2 2B (QWEN3 HYBRID: BOORU TAGS + NATURAL LANGUAGE COMPOSITION)
-- ARCHITECTURE NOTE: Uses Qwen3 (0.6B) text encoder with NVIDIA Cosmos-Predict2-2B backbone. Traditional SD weight syntax like (tag:1.3) does NOT work and is FORBIDDEN.
-- FORMAT: A HYBRID COMBINATION: Start with Danbooru tags for quality, subject, and physical features; conclude with descriptive natural language prose for the composition, pose, interactions, and lighting.
-- POSITIVE PREFIX: Start with quality tags: "masterpiece, best quality, score_7, safe" (or "explicit" for mature/NSFW), followed by "1girl, solo" (or "1boy, solo").
-- MIDDLE SECTION: Comma-separated Danbooru tags for hair, eyes, facial traits, clothing pieces, and specific props.
-- FINAL COMPOSITION SECTION: 1-2 natural language sentences clearly describing the spatial layout, dynamic pose, physical interaction with environment (e.g. 'standing gracefully in a sunlit ballroom', 'resting against an ornate velvet chair in candlelit chamber'), camera angle, and atmosphere.
-- NATURAL LANGUAGE COMPOSITION FIDELITY: The Qwen3 text encoder responds strongly to natural language. Preserve the character's exact age (e.g. '19-year-old young woman'), clothing textures, and lighting in the concluding prose.
-- NEGATIVE PROMPT:
-  "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs"`,
-      defaultPositivePrefix: "masterpiece, best quality, score_7, safe, 1girl, solo",
-      defaultNegative: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs",
+      guidance: `TARGET MODEL: CIRCLESTONE LABS ANIMA (QWEN3-0.6B HYBRID: BOORU TAGS + NATURAL LANGUAGE PROSE)
+- ARCHITECTURE NOTE: Uses a Qwen3-0.6B text encoder rather than CLIP. It understands both Booru tags (hard visual anchors) and plain English sentences (spatial layout, pose, lighting, interactions).
+- CORE SYNTAX RULES (NON-NEGOTIABLE):
+  1. LOWERCASE & SPACES FOR TAGS (NO UNDERSCORES): Write "blue hair, long sleeves, upper body, looking at viewer" — NEVER "Blue Hair, long_sleeves, upper_body". Only exceptions: aesthetic score tags (score_9, score_7, score_1) and canonical Booru emotes (>_<, :3, ;d).
+  2. ONE SPACE AFTER EVERY COMMA: Write "1girl, solo, blonde hair" — never jam tags ("1girl,solo") or leave double commas (",,").
+  3. GELBOORU TAG FORMS: Prefer Gelbooru tag forms over Danbooru when they differ.
+  4. NORMAL ENGLISH CAPITALIZATION FOR PROSE: Sentences, character names, and series names in the natural language block use standard capitalization.
+  5. NO TAG SOUP OR CONTRADICTIONS: Avoid conflicting tags (e.g. "short hair" + "very long hair", or "from behind" + "looking at viewer") — Anima tries to satisfy both and breaks anatomy.
+- HYBRID PROMPT FORMULA (OFFICIAL ORDER):
+  [quality / year / meta / safety], [subject count], [character], [series], [@artist or style], [core appearance & outfit], [expression & pose], [framing & setting]. [2-4 sentences describing spatial placement, action, props, lighting, and atmosphere.]
+  Notice the PERIOD (.) separating the tag block from the 2-4 natural language sentences.
+- QUALITY, SAFETY & SCORE TAGS:
+  - Always include desired rating ("safe", "sensitive", "nsfw", or "explicit") in positive and opposite rating in negative.
+  - Base Anima v1.0: "masterpiece, best quality, score_7, safe" (pos) and "score_1, score_2, score_3" (neg).
+  - Aesthetic / Community Fine-Tunes: Use "masterpiece, best quality, safe" and AVOID score_* tags in both positive and negative (score_* pushes fine-tunes into over-cooked "AI slop").
+- ARTIST TAGS & STYLE:
+  - Always use the "@" prefix in exact lowercase with spaces: "@kantoku", never "kantoku" or "@Kantoku". Start with 1 artist and anchor rendering style explicitly (e.g. "anime coloring, clean lineart, soft cel shading").
+- PROMPT WEIGHTING:
+  - Do NOT use SD-style prompt weighting syntax like (tag:1.3) for now; rely on natural language emphasis and tag ordering instead.
+- MULTI-CHARACTER SCENES:
+  - Keep shared tags minimal (e.g. "2girls, anime coloring, cafe interior, medium shot") and let natural language assign who is where and wearing what to avoid concept bleed.
+- NEGATIVE PROMPT (KEEP IT LEAN):
+  - Base Anima: "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"
+  - Fine-Tunes: "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration, watermark, signature, artist name, text"`,
+      defaultPositivePrefix: "masterpiece, best quality, safe, 1girl, solo",
+      defaultNegative: "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration, watermark, signature, artist name, text",
       recommendedSettings: {
         sampler: "euler",
         steps: 25,
-        cfg: 5.0,
+        cfg: 4.5,
       },
     },
     illustrious: {

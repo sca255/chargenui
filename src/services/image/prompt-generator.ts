@@ -32,7 +32,7 @@ function getDimensionsForRatio(ratio: string): { width: number; height: number }
 function getSettingsForModel(model: ImageTargetModel): { sampler: string; steps: number; cfg: number } {
   switch (model) {
     case "anima":
-      return { sampler: "euler", steps: 25, cfg: 5.0 };
+      return { sampler: "euler", steps: 25, cfg: 4.5 };
     case "flux":
       return { sampler: "euler", steps: 24, cfg: 3.5 };
     case "pony":
@@ -368,10 +368,11 @@ INSTRUCTIONS:
 4. MODEL-SPECIFIC PROMPT FORMAT:
 ${
   targetModel === "anima"
-    ? `   - CircleStone Anima (Cosmos 2B / Qwen3 Hybrid): You MUST produce a HYBRID prompt combining Danbooru tags AND natural language prose.
-       1. Start with Danbooru tags for core identity (${lockedIdentityTags.join(", ")}).
-       2. Follow with descriptive natural language sentences capturing the character's visual identity (${extVisual?.natural_language || "as described in the visual identity"}), active pose, environment, lighting, and faithful age/maturity details (e.g. '19-year-old young noblewoman').
-       3. NEVER return tags only! A valid prompt for Anima requires both Danbooru anchor tags AND descriptive natural language prose to activate the Qwen3 text encoder.`
+    ? `   - CircleStone Anima (Qwen3-0.6B Hybrid): You MUST produce a HYBRID prompt combining Booru tags AND natural language prose.
+       1. Follow Anima's official formula: [quality / safety], [subject count], [style], [core appearance & outfit (${lockedIdentityTags.map((t) => t.replace(/_/g, " ")).join(", ")})], [expression & pose], [framing & setting]. [2-4 sentences describing spatial placement, action, props, lighting, and atmosphere.]
+       2. SYNTAX RULES: Use lowercase and spaces for all tags (NO underscores, e.g. "blue hair, upper body, looking at viewer" — never "upper_body"). Put one space after every comma. Separate the tag block from the 2-4 natural language sentences with a PERIOD (.).
+       3. Use standard English capitalization in the natural language sentences (${extVisual?.natural_language || "as described in the visual identity"}), preserving exact age/maturity, pose, props, and lighting.
+       4. NEVER return tags only, and avoid contradictory tags (e.g. "from behind" + "looking at viewer").`
     : targetModel === "flux"
     ? `   - FLUX.1 / SD 3.5: Write rich, continuous natural language prose. Do NOT use Danbooru comma tags or tag salads.`
     : `   - Booru / Danbooru models (Illustrious, Pony, SDXL): ALWAYS include the core character visual tags (${lockedIdentityTags.join(", ")}) in standard comma-separated format.`
@@ -499,34 +500,40 @@ function fallbackPrompt(
     .trim()
     .slice(0, 120);
 
-  // CIRCLERSTONE LABS ANIMA / COSMOS-PREDICT2 2B FALLBACK (Qwen3 Hybrid: Booru Tags + Natural Language Composition)
+  // CIRCLESTONE LABS ANIMA FALLBACK (Qwen3-0.6B Hybrid: Booru Tags + Natural Language Prose)
   if (targetModel === "anima") {
+    const toAnimaTag = (tag: string) =>
+      tag.startsWith("score_") ? tag : tag.replace(/_/g, " ").toLowerCase().trim();
+
     const shotTag =
       shotType === "card_portrait"
-        ? "upper_body, portrait"
+        ? "upper body, portrait"
         : shotType === "full_body"
-        ? "full_body"
+        ? "full body"
         : shotType === "intimate_close_up"
-        ? "close-up, face_focus"
-        : "dynamic_pose";
+        ? "close-up, face focus"
+        : "dynamic pose";
 
     const qualityPrefix = isNsfw
-      ? "masterpiece, best quality, score_7, explicit"
-      : "masterpiece, best quality, score_7, safe";
+      ? "masterpiece, best quality, explicit"
+      : "masterpiece, best quality, safe";
 
     const tagParts = [
       qualityPrefix,
       visual.genderTag,
-      visual.ageTag,
       "solo",
-      shotTag,
-      visual.expressionTag,
+      "anime coloring, clean lineart",
+      visual.ageTag,
       ...visual.hairTags,
       ...visual.eyeTags,
       ...visual.featureTags,
       ...visual.buildTags,
       ...visual.clothingTags,
-    ].filter(Boolean);
+      visual.expressionTag,
+      shotTag,
+    ]
+      .filter(Boolean)
+      .map(toAnimaTag);
 
     const nlDesc = extVisual?.natural_language?.trim()
       ? extVisual.natural_language.trim()
@@ -536,7 +543,7 @@ function fallbackPrompt(
       ? `${nlDesc} Depicted in ${greetingSnippet}, featuring atmospheric anime lighting and cinematic composition.`
       : `${nlDesc} Beautiful anime digital illustration with expressive features and delicate studio lighting.`;
 
-    return `${tagParts.join(", ")}, ${sceneDesc}`;
+    return `${tagParts.join(", ")}. ${sceneDesc}`;
   }
 
   // ILLUSTRIOUS-XL / BOORU MODEL FALLBACK
