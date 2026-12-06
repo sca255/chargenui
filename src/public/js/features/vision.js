@@ -355,33 +355,17 @@ if (el.btnVisionBrainstorm) {
 
 
 // --- Custom Avatar Image Processing & Handlers ---
-function processImageFileToPng(file) {
+function readImageFileAsDataUrl(file) {
   return new Promise((resolve, reject) => {
     const reader = new FileReader();
     reader.onerror = () => reject(new Error("Failed to read image file"));
     reader.onload = (e) => {
       const dataUrl = e.target.result;
-      // If it's already a PNG data URL, preserve raw bytes directly
-      if (file.type === "image/png" && typeof dataUrl === "string" && dataUrl.startsWith("data:image/png;base64,")) {
-        return resolve(dataUrl);
+      if (typeof dataUrl === "string" && dataUrl.startsWith("data:")) {
+        resolve(dataUrl);
+      } else {
+        reject(new Error("Invalid image data URL"));
       }
-      // If JPG, WEBP, GIF, or other, render to canvas and convert cleanly to a PNG data URL
-      const img = new Image();
-      img.onerror = () => reject(new Error("Failed to render image in browser"));
-      img.onload = () => {
-        try {
-          const canvas = document.createElement("canvas");
-          canvas.width = img.naturalWidth || img.width || 400;
-          canvas.height = img.naturalHeight || img.height || 400;
-          const ctx = canvas.getContext("2d");
-          ctx.drawImage(img, 0, 0);
-          const pngUrl = canvas.toDataURL("image/png");
-          resolve(pngUrl);
-        } catch (canvasErr) {
-          resolve(dataUrl);
-        }
-      };
-      img.src = dataUrl;
     };
     reader.readAsDataURL(file);
   });
@@ -389,14 +373,15 @@ function processImageFileToPng(file) {
 
 async function handleAvatarImageFile(file) {
   if (!file) return;
-  if (!file.type.startsWith("image/") && !file.name.match(/\.(png|jpe?g|webp|gif)$/i)) {
-    alert("Please select a valid image file (PNG, JPG, WEBP, or GIF).");
+  if (!file.type.startsWith("image/") && !file.name.match(/\.(png|jpe?g|webp|gif|avif)$/i)) {
+    alert("Please select a valid image file (PNG, JPG, WEBP, AVIF, or GIF).");
     return;
   }
 
   try {
-    const pngDataUrl = await processImageFileToPng(file);
-    state.character.avatar = pngDataUrl;
+    // Preserve original image format (AVIF, WebP, JPG, PNG, GIF) so .charx exports keep the native asset
+    const dataUrl = await readImageFileAsDataUrl(file);
+    state.character.avatar = dataUrl;
     syncStateToUI();
     recordSnapshot(`Added custom avatar: ${file.name}`);
   } catch (err) {

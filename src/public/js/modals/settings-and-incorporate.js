@@ -148,16 +148,40 @@ el.btnModalIncRun?.addEventListener("click", async () => {
   await executeIncorporate(content, selectedTarget, guidance);
 });
 
+function convertDataUrlToPng(dataUrl) {
+  if (!dataUrl || typeof dataUrl !== "string") return Promise.resolve(dataUrl);
+  if (dataUrl.startsWith("data:image/png;base64,")) return Promise.resolve(dataUrl);
+  return new Promise((resolve) => {
+    const img = new Image();
+    img.onload = () => {
+      try {
+        const canvas = document.createElement("canvas");
+        canvas.width = img.naturalWidth || img.width || 400;
+        canvas.height = img.naturalHeight || img.height || 400;
+        const ctx = canvas.getContext("2d");
+        ctx.drawImage(img, 0, 0);
+        resolve(canvas.toDataURL("image/png"));
+      } catch {
+        resolve(dataUrl);
+      }
+    };
+    img.onerror = () => resolve(dataUrl);
+    img.src = dataUrl;
+  });
+}
+
 // Export PNG Card (SillyTavern V2 & V3 Dual Embedded)
 el.btnExportPng?.addEventListener("click", async () => {
   syncUIToState();
   try {
+    const rawAvatar = state.character.avatar || state.visionImageBase64;
+    const pngAvatar = await convertDataUrlToPng(rawAvatar);
     const res = await fetch("/api/export-png", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         character: state.character,
-        avatarDataUrl: state.character.avatar || state.visionImageBase64
+        avatarDataUrl: pngAvatar
       })
     });
     if (!res.ok) throw new Error("PNG export failed");
