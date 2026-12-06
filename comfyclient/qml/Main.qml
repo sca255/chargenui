@@ -1436,6 +1436,7 @@ ApplicationWindow {
         modal: true
         anchors.centerIn: Overlay.overlay
         width: Math.min(parent.width - 40, 680)
+        height: Math.min(parent.height - 60, 720)
         standardButtons: Dialog.Save | Dialog.Cancel
 
         property var settingPurposes: ["avatar", "greeting", "greeting_bg", "default"]
@@ -1464,6 +1465,10 @@ ApplicationWindow {
             settingWidthBox.value = w
             settingHeightBox.value = h
             settingPresetBox.currentIndex = matchPresetIndex(w, h)
+            settingSamplerBox.editText = cur.sampler || "euler"
+            settingSchedBox.editText = cur.scheduler || "normal"
+            settingStepsBox.value = (cur.steps > 0) ? cur.steps : 28
+            settingCfgField.text = String(cur.cfg !== undefined ? cur.cfg : 7.0)
         }
 
         function syncFromForm(pKey) {
@@ -1473,6 +1478,11 @@ ApplicationWindow {
             dialogDefaults[pKey].width = settingWidthBox.value
             dialogDefaults[pKey].height = settingHeightBox.value
             dialogDefaults[pKey].aspect_ratio = settingPresetBox.currentText
+            dialogDefaults[pKey].sampler = settingSamplerBox.editText.trim() || "euler"
+            dialogDefaults[pKey].scheduler = settingSchedBox.editText.trim() || "normal"
+            dialogDefaults[pKey].steps = settingStepsBox.value
+            var cfgVal = parseFloat(settingCfgField.text)
+            dialogDefaults[pKey].cfg = isNaN(cfgVal) ? 7.0 : cfgVal
         }
 
         onAboutToShow: {
@@ -1485,7 +1495,7 @@ ApplicationWindow {
                 sdcppUrlField.text = s.sdcppUrl || "http://127.0.0.1:1234"
                 urlField.text = s.comfyUrl || "http://127.0.0.1:8188"
                 timeoutField.text = String(s.timeout || 0)
-                formatBox.currentIndex = (s.output_format === "webp") ? 1 : 0
+                formatBox.currentIndex = (s.output_format === "avif") ? 2 : ((s.output_format === "webp") ? 1 : 0)
                 dialogDefaults = JSON.parse(JSON.stringify(s.defaults_by_purpose || {}))
                 var loraCfg = s.lora_config || {}
                 settingLoraNodeField.text = (loraCfg.node_id !== undefined && loraCfg.node_id !== null) ? String(loraCfg.node_id) : "45"
@@ -1518,7 +1528,7 @@ ApplicationWindow {
                 comfyUrl: urlField.text.trim(),
                 sdcppUrl: sdcppUrlField.text.trim(),
                 timeout: isNaN(t) ? 0 : t,
-                output_format: (formatBox.currentIndex === 1) ? "webp" : "png",
+                output_format: (formatBox.currentIndex === 2) ? "avif" : ((formatBox.currentIndex === 1) ? "webp" : "png"),
                 defaults_by_purpose: dialogDefaults,
                 default_checkpoint: av.checkpoint || "",
                 default_width: av.width || 832,
@@ -1544,9 +1554,15 @@ ApplicationWindow {
             })
         }
 
-        ColumnLayout {
-            width: parent.width
-            spacing: 10
+        ScrollView {
+            anchors.fill: parent
+            clip: true
+            contentWidth: availableWidth
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
+
+            ColumnLayout {
+                width: parent.width - 12
+                spacing: 10
 
             // Server connection
             Label { text: "Backend Engine & Server Connection"; color: root.muted; font.bold: true }
@@ -1604,7 +1620,11 @@ ApplicationWindow {
                 ComboBox {
                     id: formatBox
                     Layout.fillWidth: true
-                    model: ["PNG (Lossless standard)", "WebP (High quality, ~90% smaller files)"]
+                    model: [
+                        "PNG (Lossless standard)",
+                        "WebP (High quality, ~90% smaller files)",
+                        "AVIF (Smallest files, modern)"
+                    ]
                 }
             }
 
@@ -1801,6 +1821,45 @@ ApplicationWindow {
                 }
             }
 
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label { text: "Sampler:"; color: root.muted }
+                ComboBox {
+                    id: settingSamplerBox
+                    Layout.fillWidth: true
+                    editable: true
+                    model: root.samplers
+                }
+                Label { text: "Scheduler:"; color: root.muted }
+                ComboBox {
+                    id: settingSchedBox
+                    Layout.fillWidth: true
+                    editable: true
+                    model: root.schedulers
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 12
+                Label { text: "Steps:"; color: root.muted }
+                SpinBox {
+                    id: settingStepsBox
+                    from: 1; to: 150
+                    value: 28
+                    editable: true
+                }
+                Label { text: "CFG:"; color: root.muted }
+                TextField {
+                    id: settingCfgField
+                    Layout.preferredWidth: 70
+                    text: "7.0"
+                    selectByMouse: true
+                }
+                Item { Layout.fillWidth: true }
+            }
+
             Rectangle { Layout.fillWidth: true; height: 1; color: root.line }
 
             Label { text: "Saved Workflows & Default LoRAs:"; color: root.muted; font.bold: true }
@@ -1910,6 +1969,7 @@ ApplicationWindow {
                     wrapMode: TextEdit.NoWrap
                     text: "{\n  \"lora_1\": {\n    \"on\": true,\n    \"lora\": \"{{lora}}\",\n    \"strength\": 1.0\n  }\n}"
                 }
+            }
             }
         }
     }
