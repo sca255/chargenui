@@ -357,11 +357,12 @@ ApplicationWindow {
         if (typeof backend !== "undefined" && backend) {
             var temp = (typeof agentTempSlider !== "undefined" && agentTempSlider) ? agentTempSlider.value : 0.85;
             var media = root.agentAttachedVisionImage || "";
-            if (root.agentAttachedVisionImageNotes && root.agentAttachedVisionImageNotes.trim().length > 0) {
-                var notesText = "[VISUAL SEED DETAILS & CONTEXT]:\n" + root.agentAttachedVisionImageNotes.trim();
+            var rawNotes = (root.agentAttachedVisionImageNotes || "").trim();
+            if (rawNotes.length > 0) {
+                var notesText = "[VISUAL SEED DETAILS & CONTEXT]:\n" + rawNotes;
                 msg = msg ? (msg + "\n\n" + notesText) : notesText;
             }
-            backend.sendAgentMessage(msg ? msg.trim() : "", temp, media);
+            backend.sendAgentMessage(msg ? msg.trim() : "", temp, media, rawNotes);
             root.agentAttachedVisionImage = "";
             root.agentAttachedVisionImageNotes = "";
         }
@@ -459,6 +460,10 @@ ApplicationWindow {
                         root.prevAgentIdea = JSON.parse(JSON.stringify(root.agentIdea));
                     }
                     root.agentIdea = parsed;
+                    if (parsed.visual_seed_image) {
+                        root.agentAttachedVisionImage = parsed.visual_seed_image;
+                        root.agentAttachedVisionImageNotes = parsed.visual_seed_notes || "";
+                    }
                 }
                 root.isEditingPremise = false;
                 root.activeScenarioHook = "";
@@ -591,6 +596,10 @@ ApplicationWindow {
                 var charRaw = backend.getActiveAgentCharacterJson();
                 if (charRaw && charRaw !== "{}") {
                     root.agentIdea = JSON.parse(charRaw);
+                    if (root.agentIdea && root.agentIdea.visual_seed_image) {
+                        root.agentAttachedVisionImage = root.agentIdea.visual_seed_image;
+                        root.agentAttachedVisionImageNotes = root.agentIdea.visual_seed_notes || "";
+                    }
                 }
                 // Restore tool steps if any
                 if (backend.eraToolStepsJson) {
@@ -10066,6 +10075,20 @@ ApplicationWindow {
                             anchors.margins: 6
                             clip: true
 
+                            Timer {
+                                id: saveVisualNotesTimer
+                                interval: 400
+                                repeat: false
+                                onTriggered: {
+                                    if (typeof backend === "undefined" || !backend) return;
+                                    if (root.previewZoomImageUrl === root.nlAttachedVisionImage && root.naturalIdea && root.naturalIdea.name) {
+                                        backend.updateGrimoireVisualSeedNotes(root.naturalIdea.name, root.naturalIdea.premise || "", root.nlAttachedVisionImageNotes);
+                                    } else if (root.previewZoomImageUrl === root.agentAttachedVisionImage && root.agentIdea && root.agentIdea.name) {
+                                        backend.updateGrimoireVisualSeedNotes(root.agentIdea.name, root.agentIdea.premise || "", root.agentAttachedVisionImageNotes);
+                                    }
+                                }
+                            }
+
                             TextArea {
                                 id: imgNotesInput
                                 text: root.previewZoomImageUrl === root.nlAttachedVisionImage ? root.nlAttachedVisionImageNotes : root.agentAttachedVisionImageNotes
@@ -10078,8 +10101,12 @@ ApplicationWindow {
                                 onTextChanged: {
                                     if (root.previewZoomImageUrl === root.nlAttachedVisionImage) {
                                         root.nlAttachedVisionImageNotes = text;
+                                        if (root.naturalIdea) root.naturalIdea.visual_seed_notes = text.trim();
+                                        saveVisualNotesTimer.restart();
                                     } else if (root.previewZoomImageUrl === root.agentAttachedVisionImage) {
                                         root.agentAttachedVisionImageNotes = text;
+                                        if (root.agentIdea) root.agentIdea.visual_seed_notes = text.trim();
+                                        saveVisualNotesTimer.restart();
                                     }
                                 }
                             }

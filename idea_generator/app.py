@@ -357,11 +357,12 @@ class Backend(QObject):
                     c["origin_prompt"] = origin_prompt.strip()
                 if origin_prompt and not item.get("origin_prompt"):
                     item["origin_prompt"] = origin_prompt.strip()
-                if data.get("visual_seed_image") and not c.get("visual_seed_image"):
+                if data.get("visual_seed_image"):
                     c["visual_seed_image"] = data["visual_seed_image"]
-                if data.get("visual_seed_notes") and not c.get("visual_seed_notes"):
+                if data.get("visual_seed_notes"):
                     c["visual_seed_notes"] = data["visual_seed_notes"]
                 self._save_grimoire()
+                self.grimoireUpdated.emit()
                 return item.get("id", "")
 
         item_id = f"grim_{int(time.time())}_{uuid.uuid4().hex[:6]}"
@@ -380,6 +381,25 @@ class Backend(QObject):
         self._save_grimoire()
         self.grimoireUpdated.emit()
         return item_id
+
+    @Slot(str, str, str)
+    def updateGrimoireVisualSeedNotes(self, name: str, premise: str, notes: str):
+        """Persists updated visual_seed_notes onto a matching Grimoire entry."""
+        if not name:
+            return
+        cleaned = (notes or "").strip()
+        updated = False
+        for item in self._grimoire:
+            c = item.get("character", {})
+            if c.get("name") == name and (not premise or c.get("premise") == premise):
+                if cleaned:
+                    c["visual_seed_notes"] = cleaned
+                else:
+                    c.pop("visual_seed_notes", None)
+                updated = True
+        if updated:
+            self._save_grimoire()
+            self.grimoireUpdated.emit()
 
     def _load_history(self) -> list:
         if HISTORY_FILE.exists():
@@ -1404,10 +1424,11 @@ class Backend(QObject):
         self._era_tool_steps = []
         self.eraToolStepsChanged.emit()
 
+    @Slot(str, float, str, str)
     @Slot(str, float, str)
     @Slot(str, float)
     @Slot(str)
-    def sendAgentMessage(self, message: str, temperature: float = 0.85, media_path: str = ""):
+    def sendAgentMessage(self, message: str, temperature: float = 0.85, media_path: str = "", image_notes: str = ""):
         """Sends a message to the AI Character Architect or Era Architect Agent with optional media (image/video)."""
         cleaned = message.strip()
         if not cleaned and not media_path:
@@ -1558,6 +1579,20 @@ class Backend(QObject):
 
                 agent_msg = result.get("agent_message", "I have updated the character dossier.")
                 char_obj = result.get("character", {})
+                if isinstance(char_obj, dict):
+                    resolved_media = ""
+                    if media_path:
+                        resolved_media = QUrl(media_path).toLocalFile() if media_path.startswith("file:") else media_path
+                    elif isinstance(self._agent_character, dict):
+                        resolved_media = self._agent_character.get("visual_seed_image", "")
+                    if resolved_media:
+                        char_obj["visual_seed_image"] = resolved_media
+
+                    resolved_notes = (image_notes or "").strip()
+                    if not resolved_notes and isinstance(self._agent_character, dict):
+                        resolved_notes = (self._agent_character.get("visual_seed_notes") or "").strip()
+                    if resolved_notes:
+                        char_obj["visual_seed_notes"] = resolved_notes
                 self._agent_character = char_obj
 
                 assistant_turn = {
