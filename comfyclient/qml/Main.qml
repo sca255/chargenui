@@ -90,7 +90,7 @@ ApplicationWindow {
             root.defaultWorkflow = s.default_workflow || {}
             root.savedWorkflows = s.saved_workflows || {}
             root.defaultLoras = s.default_loras || []
-            if (root.powerLoraRows.length === 0 && (!loraField.text || loraField.text.trim().length === 0)) {
+            if (root.powerLoraRows.length === 0) {
                 root.applyDefaultLoras()
             }
             root.defaultCheckpoint = s.default_checkpoint || ""
@@ -304,8 +304,7 @@ ApplicationWindow {
     function collectParams() {
         var seed = parseInt(seedField.text)
         var cfg = parseFloat(cfgField.text)
-        var loras = loraField.text.split(",").map(function(s) { return s.trim() })
-                                   .filter(function(s) { return s.length > 0 })
+        var loras = root.activeLoraSpecs()
         return {
             checkpoint: modelBox.editText.trim(),
             positive: positiveText.text,
@@ -328,7 +327,6 @@ ApplicationWindow {
         root.selectedName = ""
         nameField.text = ""
         purposeBox.editText = "avatar"
-        loraField.text = ""
         img2imgSwitch.checked = false
         refImageField.text = ""
         root.applyDefaultLoras()
@@ -403,8 +401,7 @@ ApplicationWindow {
             root.selectedName = res.name || ""
             nameField.text = res.name || ""
             purposeBox.editText = res.imagePurpose || "avatar"
-            loraField.text = (res.lora || []).join(", ")
-            root.syncFieldToPowerLoras()
+            root.setPowerLorasFromList(res.lora || [])
 
             var wf = res.workflow
             if (typeof wf === "string") {
@@ -438,8 +435,7 @@ ApplicationWindow {
             tabs.currentIndex = 1
             return
         }
-        var loras = loraField.text.split(",").map(function(s) { return s.trim() })
-                                   .filter(function(s) { return s.length > 0 })
+        var loras = root.activeLoraSpecs()
 
         var payload = {
             id: root.selectedId || undefined,
@@ -762,12 +758,45 @@ ApplicationWindow {
         var defs = root.defaultLoras || []
         if (!defs || defs.length === 0) {
             root.powerLoraRows = []
-            loraField.text = ""
+            return
+        }
+        root.setPowerLorasFromList(defs)
+    }
+
+    function saveCurrentAsDefaultLoras() {
+        var list = []
+        for (var i = 0; i < root.powerLoraRows.length; i++) {
+            var r = root.powerLoraRows[i]
+            if (r && r.on && r.lora && r.lora.trim().length > 0) {
+                list.push({ lora: r.lora.trim(), strength: (typeof r.strength === "number" ? r.strength : 1.0) })
+            }
+        }
+        rpc("set_settings", { default_loras: list }, function(s) {
+            root.defaultLoras = s.default_loras || list
+            setStatus(list.length > 0 ? ("Saved " + list.length + " default LoRA(s) ★") : "Cleared default LoRAs", false)
+        })
+    }
+
+    function activeLoraSpecs() {
+        var parts = []
+        for (var i = 0; i < root.powerLoraRows.length; i++) {
+            var r = root.powerLoraRows[i]
+            if (r && r.on && r.lora && r.lora.trim().length > 0) {
+                var st = (typeof r.strength === "number") ? r.strength.toFixed(2) : "1.00"
+                parts.push(r.lora.trim() + ":" + st)
+            }
+        }
+        return parts
+    }
+
+    function setPowerLorasFromList(items) {
+        if (!items || items.length === 0) {
+            root.powerLoraRows = []
             return
         }
         var rows = []
-        for (var i = 0; i < defs.length; i++) {
-            var item = defs[i]
+        for (var i = 0; i < items.length; i++) {
+            var item = items[i]
             if (typeof item === "string") {
                 var p = item.trim()
                 if (!p) continue
@@ -785,59 +814,6 @@ ApplicationWindow {
             } else if (item && item.lora) {
                 rows.push({ on: true, lora: item.lora, strength: (typeof item.strength === "number" ? item.strength : 1.0) })
             }
-        }
-        root.powerLoraRows = rows
-        root.syncPowerLorasToField()
-    }
-
-    function saveCurrentAsDefaultLoras() {
-        var list = []
-        for (var i = 0; i < root.powerLoraRows.length; i++) {
-            var r = root.powerLoraRows[i]
-            if (r && r.on && r.lora && r.lora.trim().length > 0) {
-                list.push({ lora: r.lora.trim(), strength: (typeof r.strength === "number" ? r.strength : 1.0) })
-            }
-        }
-        rpc("set_settings", { default_loras: list }, function(s) {
-            root.defaultLoras = s.default_loras || list
-            setStatus(list.length > 0 ? ("Saved " + list.length + " default LoRA(s) ★") : "Cleared default LoRAs", false)
-        })
-    }
-
-    function syncPowerLorasToField() {
-        var parts = []
-        for (var i = 0; i < root.powerLoraRows.length; i++) {
-            var r = root.powerLoraRows[i]
-            if (r && r.on && r.lora && r.lora.trim().length > 0) {
-                var st = (typeof r.strength === "number") ? r.strength.toFixed(2) : "1.00"
-                parts.push(r.lora.trim() + ":" + st)
-            }
-        }
-        loraField.text = parts.join(", ")
-    }
-
-    function syncFieldToPowerLoras() {
-        var txt = (loraField.text || "").trim()
-        if (!txt) {
-            root.powerLoraRows = []
-            return
-        }
-        var parts = txt.split(",")
-        var rows = []
-        for (var i = 0; i < parts.length; i++) {
-            var p = parts[i].trim()
-            if (!p) continue
-            var idx = p.lastIndexOf(":")
-            var name = p
-            var st = 1.0
-            if (idx > 0) {
-                var maybeNum = parseFloat(p.substring(idx + 1))
-                if (!isNaN(maybeNum)) {
-                    name = p.substring(0, idx).trim()
-                    st = maybeNum
-                }
-            }
-            rows.push({ on: true, lora: name, strength: st })
         }
         root.powerLoraRows = rows
     }
@@ -2475,6 +2451,7 @@ ApplicationWindow {
 
                             // Power Lora Loader (rgthree) UI
                             Rectangle {
+                                id: powerLoraCard
                                 Layout.fillWidth: true
                                 implicitHeight: powerLoraCol.implicitHeight + 16
                                 radius: 8
@@ -2541,7 +2518,6 @@ ApplicationWindow {
                                                     next.push(r)
                                                 }
                                                 root.powerLoraRows = next
-                                                root.syncPowerLorasToField()
                                             }
                                         }
                                         Label {
@@ -2590,8 +2566,7 @@ ApplicationWindow {
                                                         r.on = checked
                                                         next[index] = r
                                                         root.powerLoraRows = next
-                                                        root.syncPowerLorasToField()
-                                                    }
+                                                            }
                                                 }
 
                                                 Label {
@@ -2631,8 +2606,7 @@ ApplicationWindow {
                                                         r.strength = Math.round(((r.strength || 1.0) - 0.1) * 100) / 100
                                                         next[index] = r
                                                         root.powerLoraRows = next
-                                                        root.syncPowerLorasToField()
-                                                    }
+                                                            }
                                                 }
 
                                                 Label {
@@ -2668,8 +2642,7 @@ ApplicationWindow {
                                                             r.strength = Math.round(val * 100) / 100
                                                             next[index] = r
                                                             root.powerLoraRows = next
-                                                            root.syncPowerLorasToField()
-                                                        }
+                                                                    }
                                                         focus = false
                                                     }
                                                 }
@@ -2685,8 +2658,7 @@ ApplicationWindow {
                                                         r.strength = Math.round(((r.strength || 1.0) + 0.1) * 100) / 100
                                                         next[index] = r
                                                         root.powerLoraRows = next
-                                                        root.syncPowerLorasToField()
-                                                    }
+                                                            }
                                                 }
 
                                                 ToolButton {
@@ -2698,8 +2670,7 @@ ApplicationWindow {
                                                         var next = root.powerLoraRows.slice()
                                                         next.splice(index, 1)
                                                         root.powerLoraRows = next
-                                                        root.syncPowerLorasToField()
-                                                    }
+                                                            }
                                                 }
                                             }
                                         }
@@ -2721,28 +2692,6 @@ ApplicationWindow {
                                             }
                                         }
                                     }
-                                }
-                            }
-
-                            RowLayout {
-                                Layout.fillWidth: true
-                                spacing: 6
-                                visible: false
-                                TextField {
-                                    id: loraField
-                                    Layout.fillWidth: true
-                                    placeholderText: "e.g. MatureFemaleSliderAnima.safetensors:1.5, Costume:0.8"
-                                    selectByMouse: true
-                                    color: "#ffffff"
-                                    onEditingFinished: root.syncFieldToPowerLoras()
-                                }
-                                ToolButton {
-                                    text: "+ LoRA"
-                                    font.bold: true
-                                    visible: root.loras && root.loras.length > 0
-                                    ToolTip.visible: hovered
-                                    ToolTip.text: "Pick from installed LoRAs"
-                                    onClicked: loraPickerPopup.open()
                                 }
                             }
 
@@ -2780,8 +2729,8 @@ ApplicationWindow {
 
                             Popup {
                                 id: loraPickerPopup
-                                y: loraField.y + loraField.height + 2
-                                width: Math.max(loraField.width, 360)
+                                y: powerLoraCard.y + powerLoraCard.height + 2
+                                width: Math.max(powerLoraCard.width, 360)
                                 height: 280
                                 padding: 8
                                 closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -2844,9 +2793,15 @@ ApplicationWindow {
                                                 radius: 4
                                             }
                                             onClicked: {
-                                                var cur = loraField.text.trim()
-                                                if (cur) loraField.text = cur + ", " + modelData + ":1.0"
-                                                else loraField.text = modelData + ":1.0"
+                                                var next = root.powerLoraRows.slice()
+                                                if (root.powerLoraEditIndex >= 0 && root.powerLoraEditIndex < next.length) {
+                                                    var r = Object.assign({}, next[root.powerLoraEditIndex])
+                                                    r.lora = modelData
+                                                    next[root.powerLoraEditIndex] = r
+                                                } else {
+                                                    next.push({ on: true, lora: modelData, strength: 1.0 })
+                                                }
+                                                root.powerLoraRows = next
                                                 loraSearchField.text = ""
                                                 loraPickerPopup.close()
                                             }
