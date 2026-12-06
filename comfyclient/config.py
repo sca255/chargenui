@@ -124,9 +124,16 @@ def _normalize_media_entry(entry: Any, queue_path: str) -> Any:
     if isinstance(fp, str) and fp and not os.path.exists(fp.replace("file://", "")):
         fn = out.get("filename") or os.path.basename(fp)
         if fn:
-            local_out = os.path.join(os.path.dirname(os.path.abspath(queue_path)), "outputs", fn)
-            if os.path.exists(local_out):
-                out["filepath"] = local_out
+            data_dir = os.path.dirname(os.path.abspath(queue_path))
+            repo_dir = os.path.dirname(data_dir)
+            for candidate in (
+                os.path.join(data_dir, "outputs", fn),
+                os.path.join(repo_dir, "outputs", fn),
+                os.path.join(repo_dir, "comfyclient", "outputs", fn),
+            ):
+                if os.path.exists(candidate):
+                    out["filepath"] = candidate
+                    break
     return out
 
 
@@ -155,8 +162,8 @@ class PromptQueue:
                 raw_items = data if isinstance(data, list) else []
                 self._items = [self._normalize(it, queue_path=self.path) for it in raw_items]
                 self._mtime = os.path.getmtime(self.path)
-                # Auto-migrate old queue files containing base64 data:image/ blobs to AVIF files
-                if "data:image/" in raw_text:
+                # Auto-migrate old queue files containing base64 data:image/ blobs or remapped filepaths
+                if "data:image/" in raw_text or json.dumps(self._items, default=str) != json.dumps(raw_items, default=str):
                     self.save()
             except Exception:
                 self._items = []
