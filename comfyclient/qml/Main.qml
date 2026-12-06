@@ -235,7 +235,7 @@ ApplicationWindow {
             for (var i = 0; i < allItems.length; i++) {
                 var it = allItems[i]
                 if (it.id === currentId || it.name === currentId) {
-                    if (it.status !== trackedStatus || it.outputs !== trackedOutputs) {
+                    if (it.status !== trackedStatus || it.outputs !== trackedOutputs || (it.repeatCount || 0) !== repeatCount || (it.repeatTotal || 0) !== repeatTotal) {
                         reloadRunInfo()
                     }
                     return

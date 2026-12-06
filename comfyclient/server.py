@@ -183,7 +183,9 @@ class ComfyClientServer:
                     "completed": bool(it.get("completed")),
                     "status": it.get("status", ""),
                     "error": it.get("error", ""),
-                    "outputs": len(it.get("outputs") or []),
+                    "outputs": len(it.get("gallery") or it.get("outputs") or []),
+                    "repeatCount": int(it.get("repeatCount") or 0),
+                    "repeatTotal": int(it.get("repeatTotal") or 0),
                     "createdAt": it.get("createdAt", ""),
                 }
                 for it in self.queue.all()
