@@ -262,12 +262,20 @@ class PromptQueue:
             "status": item.get("status", old.get("status", "queued")),
             "error": item.get("error", old.get("error", "")),
             "outputs": [
-                {k: v for k, v in o.items() if k != "b64_bytes" and not isinstance(v, (bytes, bytearray))}
+                {
+                    k: (_externalize_data_url(v, q_path) if isinstance(v, str) and v.startswith("data:image/") else v)
+                    for k, v in o.items()
+                    if k != "b64_bytes" and not isinstance(v, (bytes, bytearray))
+                }
                 if isinstance(o, dict) else o
                 for o in (item.get("outputs") or old.get("outputs") or [])
             ],
             "gallery": [
-                {k: v for k, v in g.items() if not isinstance(v, (bytes, bytearray))}
+                {
+                    k: (_externalize_data_url(v, q_path) if isinstance(v, str) and v.startswith("data:image/") else v)
+                    for k, v in g.items()
+                    if not isinstance(v, (bytes, bytearray))
+                }
                 if isinstance(g, dict) else g
                 for g in (item.get("gallery") or old.get("gallery") or [])
             ],

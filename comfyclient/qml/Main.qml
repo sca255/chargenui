@@ -859,10 +859,21 @@ ApplicationWindow {
 
     function imageUrl(o) {
         if (!o) return ""
-        if (typeof o === "object" && o.filepath) {
-            return "file://" + o.filepath
+        if (typeof o === "string") {
+            if (o.startsWith("file://") || o.startsWith("data:image/") || o.startsWith("http://") || o.startsWith("https://")) {
+                return o
+            }
+            if (o.startsWith("/")) return "file://" + o
+        }
+        if (typeof o === "object") {
+            if (o.filepath) {
+                return o.filepath.startsWith("file://") ? o.filepath : ("file://" + o.filepath)
+            }
+            var direct = o.url || o.data_url || o.imageDataUrl || ""
+            if (direct) return direct
         }
         var fn = (typeof o === "string") ? o : (o.filename || "")
+        if (!fn) return ""
         if (fn.startsWith("sdcpp_")) {
             return "image://localfile/" + encodeURIComponent(fn)
         }
