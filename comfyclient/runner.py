@@ -358,7 +358,17 @@ def apply_params(
     v["height"] = int(v["height"])
     v["cfg"] = float(v["cfg"])
 
-    loras = parse_lora_spec(p.get("lora"))
+    raw_loras = parse_lora_spec(p.get("lora"))
+    default_loras = parse_lora_spec((settings or {}).get("default_loras"))
+    if default_loras:
+        seen = {str(l.get("name", "")).lower() for l in raw_loras}
+        merged_loras = list(raw_loras)
+        for dl in default_loras:
+            if str(dl.get("name", "")).lower() not in seen:
+                merged_loras.append(dl)
+        loras = merged_loras
+    else:
+        loras = raw_loras
 
     wf_json = json.dumps(workflow) if workflow else ""
     if "{{" in wf_json and "}}" in wf_json:

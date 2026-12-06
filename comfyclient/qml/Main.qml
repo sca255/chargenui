@@ -401,11 +401,7 @@ ApplicationWindow {
             root.selectedName = res.name || ""
             nameField.text = res.name || ""
             purposeBox.editText = res.imagePurpose || "avatar"
-            if (res.lora && res.lora.length > 0) {
-                root.setPowerLorasFromList(res.lora)
-            } else {
-                root.applyDefaultLoras()
-            }
+            root.loadPromptWithDefaults(res.lora || [])
 
             var wf = res.workflow
             if (typeof wf === "string") {
@@ -756,6 +752,45 @@ ApplicationWindow {
         root.selectedSavedWorkflowName = clean
         workflowText.text = JSON.stringify(map[clean], null, 2)
         setStatus("Loaded saved workflow '" + clean + "'", false)
+    }
+
+    function loadPromptWithDefaults(promptLoras) {
+        var merged = []
+        var seen = {}
+        var defs = root.defaultLoras || []
+        for (var i = 0; i < defs.length; i++) {
+            var d = defs[i]
+            var dName = (typeof d === "string") ? d.split(":")[0].trim() : (d && d.lora ? d.lora.trim() : "")
+            var dStr = (typeof d === "string") ? (parseFloat(d.split(":")[1]) || 1.0) : (d && typeof d.strength === "number" ? d.strength : 1.0)
+            if (dName && !seen[dName.toLowerCase()]) {
+                seen[dName.toLowerCase()] = true
+                merged.push({ on: true, lora: dName, strength: dStr })
+            }
+        }
+        var pList = promptLoras || []
+        for (var j = 0; j < pList.length; j++) {
+            var p = pList[j]
+            var pStr = 1.0
+            var pName = ""
+            if (typeof p === "string") {
+                var txt = p.trim()
+                if (!txt) continue
+                var idx = txt.lastIndexOf(":")
+                pName = txt
+                if (idx > 0) {
+                    var n = parseFloat(txt.substring(idx + 1))
+                    if (!isNaN(n)) { pName = txt.substring(0, idx).trim(); pStr = n }
+                }
+            } else if (p && p.lora) {
+                pName = p.lora.trim()
+                pStr = (typeof p.strength === "number") ? p.strength : 1.0
+            }
+            if (pName && !seen[pName.toLowerCase()]) {
+                seen[pName.toLowerCase()] = true
+                merged.push({ on: true, lora: pName, strength: pStr })
+            }
+        }
+        root.powerLoraRows = merged
     }
 
     function applyDefaultLoras() {
