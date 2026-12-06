@@ -22,6 +22,9 @@ export function switchImgModalTab(tabId) {
   if (el.imgTabComfy) el.imgTabComfy.style.display = tabId === "img-tab-comfy" ? "block" : "none";
 
   if (tabId === "img-tab-queue") {
+    if (el.btnPruneInvalidImg2Img) {
+      el.btnPruneInvalidImg2Img.style.display = state.imageConfig?.img2imgMode ? "inline-flex" : "none";
+    }
     refreshImageQueue();
   }
 }
@@ -516,6 +519,7 @@ export async function handleGenerateImagePrompt() {
       aspectRatio: el.imgAspectRatio?.value || "2:3",
       customSteering: el.imgCustomSteering?.value.trim() || undefined,
       nsfw: !!el.imgNsfwCheck?.checked,
+      img2img: Boolean(state.imageConfig?.img2imgMode && imagePurpose !== "avatar" && imagePurpose !== "scenario_avatar"),
       defaultNegativePrompt: state.imageConfig?.defaultNegativePrompt,
       provider: state.provider,
     };
@@ -612,6 +616,7 @@ export async function handleQueueGreetingImage(customGreetingText, label = "Gree
       aspectRatio: "16:9",
       customSteering: greeting ? steering : undefined,
       nsfw: true,
+      img2img: Boolean(state.imageConfig?.img2imgMode),
       defaultNegativePrompt: state.imageConfig?.defaultNegativePrompt,
       provider: state.provider,
     };
@@ -816,6 +821,9 @@ export async function handleQuickDispatchPrompt() {
 }
 
 export function renderImageQueue() {
+  if (el.btnPruneInvalidImg2Img) {
+    el.btnPruneInvalidImg2Img.style.display = state.imageConfig?.img2imgMode ? "inline-flex" : "none";
+  }
   if (!el.imgQueueListContainer) return;
 
   const searchQuery = el.imgQueueSearch ? el.imgQueueSearch.value.trim().toLowerCase() : "";

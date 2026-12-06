@@ -31,6 +31,7 @@ export interface ImagePromptRequest {
   portraitIntent?: PortraitIntent;
   customSteering?: string;
   nsfw?: boolean;
+  img2img?: boolean;
   aspectRatio?: string;
   includeNegative?: boolean; // Default false
   defaultNegativePrompt?: string;

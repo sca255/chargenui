@@ -282,6 +282,22 @@ ${llmIdentity.natural_language ? `- Canonical Natural Language Appearance: ${llm
       modelGuidance = modelGuidance.replace("rating_safe", "rating_explicit");
     }
   }
+  if (request.img2img) {
+    if (targetModel === "anima") {
+      modelGuidance = `TARGET MODEL: CIRCLESTONE LABS ANIMA — IMG2IMG SCENE TRANSFORMATION PRESET (QWEN3-0.6B HYBRID)
+- IMG2IMG MODE IS ACTIVE: The character's base face, hair, and identity come from the Avatar reference image.
+- DO NOT over-tag micro-details of the reference portrait (avoid tag soup or conflicting anatomy/framing tags).
+- CORE SYNTAX RULES (NON-NEGOTIABLE):
+  1. Lowercase & spaces for tags (no underscores except score_* and emotes like :3, >_<).
+  2. Exactly one space after every comma; Gelbooru tag forms; normal English capitalization in the prose block after the period (.).
+  3. Avoid score_* tags on Aesthetic/Community fine-tunes.
+- IMG2IMG HYBRID FORMULA:
+  [quality / safety], [subject count], [minimal character anchor], [new expression & pose], [framing & setting]. [2-4 natural-language sentences directing the new pose, spatial placement, action, props, lighting, and atmosphere while keeping the character's identity consistent with the reference avatar.]`;
+    } else {
+      modelGuidance += `
+- IMG2IMG MODE IS ACTIVE: A reference Avatar image is already provided to the diffusion model. Focus on what CHANGES in this scene (new pose, facial expression, camera framing, environment, props, and lighting) rather than re-describing every static facial/hair micro-detail.`;
+    }
+  }
 
   // Purpose/Intent directive from preset
   let intentDirective = "";

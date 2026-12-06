@@ -74,6 +74,15 @@ async function initApp() {
   if (el.imgArtStyle && state.imageConfig?.defaultArtStyle) {
     el.imgArtStyle.value = state.imageConfig.defaultArtStyle;
   }
+  if (el.settingImg2ImgMode) {
+    el.settingImg2ImgMode.checked = Boolean(state.imageConfig?.img2imgMode);
+  }
+  if (el.settingImgDefaultNegative && state.imageConfig?.defaultNegativePrompt) {
+    el.settingImgDefaultNegative.value = state.imageConfig.defaultNegativePrompt;
+  }
+  if (el.btnPruneInvalidImg2Img) {
+    el.btnPruneInvalidImg2Img.style.display = state.imageConfig?.img2imgMode ? "inline-flex" : "none";
+  }
 
   // Fire initialization requests in parallel rather than blocking in serial waterfall
   const promptProfileRestorePromise = (async () => {

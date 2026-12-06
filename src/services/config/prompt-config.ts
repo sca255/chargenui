@@ -639,9 +639,20 @@ export function migrateLegacyPromptPresets(): { migratedFiles: string[]; skipped
     return { migratedFiles, skippedFiles };
   }
 
-  const files = fs.readdirSync(CONFIG_DIR).filter((f) => f.endsWith(".json"));
-  for (const file of files) {
-    const filePath = path.join(CONFIG_DIR, file);
+  const candidatePaths: string[] = fs
+    .readdirSync(CONFIG_DIR)
+    .filter((f) => f.endsWith(".json"))
+    .map((f) => path.join(CONFIG_DIR, f));
+
+  const presetsDir = path.join(CONFIG_DIR, "presets");
+  if (fs.existsSync(presetsDir)) {
+    for (const f of fs.readdirSync(presetsDir).filter((x) => x.endsWith(".json"))) {
+      candidatePaths.push(path.join(presetsDir, f));
+    }
+  }
+
+  for (const filePath of candidatePaths) {
+    const file = path.relative(CONFIG_DIR, filePath);
     try {
       const raw = fs.readFileSync(filePath, "utf-8");
       const parsed = JSON.parse(raw);
@@ -649,10 +660,21 @@ export function migrateLegacyPromptPresets(): { migratedFiles: string[]; skipped
       if (fr && (fr.aliChatAndAlts || fr.exampleMessagesAndAlts?.aliChatRule !== undefined)) {
         const legacy = fr.aliChatAndAlts || {};
         const current = fr.exampleMessagesAndAlts || {};
+        const resolvedExampleRule =
+          (typeof current.exampleMessagesRule === "string" && current.exampleMessagesRule.trim())
+            ? current.exampleMessagesRule
+            : (legacy.aliChatRule || current.aliChatRule || "");
+        const resolvedAltRule =
+          (typeof current.altGreetingsRule === "string" && current.altGreetingsRule.trim())
+            ? current.altGreetingsRule
+            : (legacy.altGreetingsRule || "");
         fr.exampleMessagesAndAlts = {
-          guidance: current.guidance ?? legacy.guidance ?? "Write example messages (<START>) and alternate greetings.",
-          exampleMessagesRule: current.exampleMessagesRule ?? legacy.aliChatRule ?? current.aliChatRule ?? "",
-          altGreetingsRule: current.altGreetingsRule ?? legacy.altGreetingsRule ?? "",
+          guidance:
+            (typeof current.guidance === "string" && current.guidance.trim())
+              ? current.guidance
+              : (legacy.guidance || "Write example messages (<START>) and alternate greetings."),
+          exampleMessagesRule: resolvedExampleRule,
+          altGreetingsRule: resolvedAltRule,
         };
         delete fr.exampleMessagesAndAlts.aliChatRule;
         delete fr.aliChatAndAlts;
