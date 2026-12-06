@@ -64,6 +64,7 @@ export const state = {
   imageConfig: {
     defaultTargetModel: "flux",
     defaultArtStyle: "anime",
+    defaultNegativePrompt: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs,",
   },
 
   // Decision Model (Clef / Jev) Config

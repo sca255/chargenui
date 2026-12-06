@@ -11,7 +11,7 @@ import type {
 import type { RoleplayCharacter } from "../../types/character";
 import type { ProviderConfig } from "../../types/provider";
 import { routeLLMJson } from "../llm/provider-router";
-import { getImageGenerationConfig } from "../config/prompt-config";
+import { getImageGenerationConfig, DEFAULT_IMAGE_NEGATIVE_PROMPT } from "../config/prompt-config";
 
 function getDimensionsForRatio(ratio: string): { width: number; height: number } {
   switch (ratio) {
@@ -403,10 +403,10 @@ ${
         ? raw.positivePrompt.trim()
         : fallbackPrompt(request, targetModel, artStyle, shotType, portraitIntent, imagePurpose);
 
-    let negativePrompt =
-      typeof raw?.negativePrompt === "string" && raw.negativePrompt.trim()
-        ? raw.negativePrompt.trim()
-        : modelConfig?.defaultNegative || undefined;
+    const negativePrompt =
+      typeof request.defaultNegativePrompt === "string" && request.defaultNegativePrompt.trim()
+        ? request.defaultNegativePrompt.trim()
+        : DEFAULT_IMAGE_NEGATIVE_PROMPT;
 
     return {
       characterId: request.characterId,
@@ -426,7 +426,10 @@ ${
   } catch (err: any) {
     console.warn("AI image prompt generation failed, using structured algorithmic fallback:", err?.message);
     const generatedPrompt = fallbackPrompt(request, targetModel, artStyle, shotType, portraitIntent, imagePurpose);
-    let negativePrompt = modelConfig?.defaultNegative || undefined;
+    const negativePrompt =
+      typeof request.defaultNegativePrompt === "string" && request.defaultNegativePrompt.trim()
+        ? request.defaultNegativePrompt.trim()
+        : DEFAULT_IMAGE_NEGATIVE_PROMPT;
 
     return {
       characterId: request.characterId,

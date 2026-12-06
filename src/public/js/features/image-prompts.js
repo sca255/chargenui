@@ -513,6 +513,7 @@ export async function handleGenerateImagePrompt() {
       aspectRatio: el.imgAspectRatio?.value || "2:3",
       customSteering: el.imgCustomSteering?.value.trim() || undefined,
       nsfw: !!el.imgNsfwCheck?.checked,
+      defaultNegativePrompt: state.imageConfig?.defaultNegativePrompt,
       provider: state.provider,
     };
 
@@ -608,6 +609,7 @@ export async function handleQueueGreetingImage(customGreetingText, label = "Gree
       aspectRatio: "16:9",
       customSteering: greeting ? steering : undefined,
       nsfw: true,
+      defaultNegativePrompt: state.imageConfig?.defaultNegativePrompt,
       provider: state.provider,
     };
 

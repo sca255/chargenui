@@ -12,6 +12,9 @@ import type {
 } from "../../types/prompt-config";
 import type { ProviderConfig } from "../../types/provider";
 
+export const DEFAULT_IMAGE_NEGATIVE_PROMPT =
+  "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs,";
+
 export const DEFAULT_IMAGE_GENERATION_CONFIG: ImageGenerationConfig = {
   systemPrompt:
     "You are an expert Diffusion Prompt Engineer for Stable Diffusion, Illustrious-XL, Flux, Pony XL, and ComfyUI. Your task is to convert this roleplay character profile into an optimized IMAGE GENERATION PROMPT that captures their visual identity.",
@@ -49,7 +52,7 @@ NEGATIVE PROMPT CONVENTIONS:
   - Base Anima: "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"
   - Fine-Tunes: "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration, watermark, signature, artist name, text"`,
       defaultPositivePrefix: "masterpiece, best quality, safe, 1girl, solo",
-      defaultNegative: "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration, watermark, signature, artist name, text",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
         sampler: "euler",
         steps: 25,
@@ -79,8 +82,7 @@ NEGATIVE PROMPT CONVENTIONS:
 - NEGATIVE PROMPT:
   "worst quality, low quality, bad quality, jpeg artifacts, blurry, bad anatomy, bad hands, extra fingers, missing fingers, deformed, malformed, mutated, watermark, signature, text, artist name"`,
       defaultPositivePrefix: "masterpiece, newest, very aesthetic, absurdres, highres, 1girl, solo, looking_at_viewer",
-      defaultNegative:
-        "worst quality, low quality, bad quality, jpeg artifacts, blurry, bad anatomy, bad hands, extra fingers, missing fingers, deformed, malformed, mutated, watermark, signature, text, artist name",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
         sampler: "euler_ancestral",
         steps: 28,
@@ -97,7 +99,7 @@ NEGATIVE PROMPT CONVENTIONS:
   "score_6, score_5, score_4, source_pony, deformed, bad anatomy, bad hands, text, watermark"`,
       defaultPositivePrefix:
         "score_9, score_8_up, score_7_up, score_6_up, score_5_up, score_4_up, source_anime, rating_safe, 1girl, solo, looking_at_viewer",
-      defaultNegative: "score_6, score_5, score_4, source_pony, deformed, bad anatomy, bad hands, text, watermark",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
         sampler: "euler_ancestral",
         steps: 25,
@@ -111,7 +113,7 @@ NEGATIVE PROMPT CONVENTIONS:
 - Explicitly describe: eye color, hairstyle, facial expression, clothing pieces and fabrics, lighting angle, and subtle background depth.
 - NEGATIVE PROMPT: Leave blank or minimal (Flux does not use negative guidance).`,
       defaultPositivePrefix: "",
-      defaultNegative: "",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
         sampler: "euler",
         steps: 24,
@@ -125,7 +127,7 @@ NEGATIVE PROMPT CONVENTIONS:
 - NEGATIVE PROMPT:
   "low quality, bad anatomy, blurry, deformed, extra limbs, bad hands, text, watermark, signature"`,
       defaultPositivePrefix: "masterpiece, 8k, cinematic photo",
-      defaultNegative: "low quality, bad anatomy, blurry, deformed, extra limbs, bad hands, text, watermark, signature",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
         sampler: "dpmpp_2m_karras",
         steps: 30,
@@ -137,7 +139,7 @@ NEGATIVE PROMPT CONVENTIONS:
 - Write an evocative, cinematic description with artistic composition, lens optics, and lighting.
 - Append standard Midjourney flags at the end: "--ar <aspectRatio> --v 6.1 --style raw".`,
       defaultPositivePrefix: "",
-      defaultNegative: "",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
         sampler: "default",
         steps: 30,
@@ -148,7 +150,7 @@ NEGATIVE PROMPT CONVENTIONS:
       guidance: `TARGET MODEL: GENERAL DIFFUSION
 - Balanced visual prompt emphasizing subject fidelity, clothing textures, ambient lighting, and composition.`,
       defaultPositivePrefix: "masterpiece, 8k",
-      defaultNegative: "low quality, bad anatomy, blurry, deformed, watermark",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
         sampler: "dpmpp_2m_karras",
         steps: 30,

@@ -386,6 +386,11 @@ export function openSettingsModal() {
   if (el.settingImgDefaultArtStyle) {
     el.settingImgDefaultArtStyle.value = state.imageConfig?.defaultArtStyle || "anime";
   }
+  if (el.settingImgDefaultNegative) {
+    el.settingImgDefaultNegative.value =
+      state.imageConfig?.defaultNegativePrompt ||
+      "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs,";
+  }
 
   // Populate Decision Model fields
   if (state.decisionConfig) {
@@ -510,6 +515,9 @@ el.btnSaveSettings?.addEventListener("click", () => {
   state.imageConfig = {
     defaultTargetModel: el.settingImgDefaultModel?.value || "flux",
     defaultArtStyle: el.settingImgDefaultArtStyle?.value || "anime",
+    defaultNegativePrompt:
+      el.settingImgDefaultNegative?.value.trim() ||
+      "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs,",
   };
 
   state.decisionConfig = {

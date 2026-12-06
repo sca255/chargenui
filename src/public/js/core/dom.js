@@ -505,6 +505,7 @@ export const el = {
   settingMcpCommand: document.getElementById("setting-mcp-command"),
   settingImgDefaultModel: document.getElementById("setting-img-default-model"),
   settingImgDefaultArtStyle: document.getElementById("setting-img-default-art-style"),
+  settingImgDefaultNegative: document.getElementById("setting-img-default-negative"),
 
   // Decision Model Elements
   settingDecisionProvider: document.getElementById("setting-decision-provider"),

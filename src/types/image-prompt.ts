@@ -33,6 +33,7 @@ export interface ImagePromptRequest {
   nsfw?: boolean;
   aspectRatio?: string;
   includeNegative?: boolean; // Default false
+  defaultNegativePrompt?: string;
   provider: ProviderConfig;
 }
 
