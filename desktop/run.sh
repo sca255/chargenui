@@ -30,6 +30,10 @@ fi
 
 echo "✓ PySide6 detected: $(python3 -c "import PySide6; print(PySide6.__version__)")"
 
+# shellcheck source=../scripts/launcher_keys.sh
+source "$PROJECT_ROOT/scripts/launcher_keys.sh"
+setup_launcher_tty
+
 # Auto-start Bun backend engine if not already active on port 3333
 AUTO_BACKEND_PID=""
 if ! command -v curl &>/dev/null || ! curl -s http://localhost:3333/api/health &>/dev/null; then
@@ -43,6 +47,7 @@ fi
 
 DESKTOP_PID=""
 cleanup() {
+    restore_launcher_tty
     if [ -n "$DESKTOP_PID" ] && kill -0 "$DESKTOP_PID" 2>/dev/null; then
         kill "$DESKTOP_PID" 2>/dev/null || true
     fi
@@ -55,13 +60,83 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "✓ Launching Native Desktop Studio..."
+echo "⌨️  Hotkeys: Ctrl+Q (stop server+prompt) | Ctrl+R (restart server) | Ctrl+A (restart all) | Ctrl+Shift+Q/Q (quit all) | Ctrl+Shift+R/R (fuzzy restart)"
 
 export QT_QUICK_CONTROLS_STYLE="${QT_QUICK_CONTROLS_STYLE:-Basic}"
 python3 "$SCRIPT_DIR/app.py" "$@" > >(awk -v tag="[desktop]" '{ print tag, $0; fflush() }') 2>&1 &
 DESKTOP_PID=$!
 
+restart_desktop() {
+    if [ -n "$DESKTOP_PID" ] && kill -0 "$DESKTOP_PID" 2>/dev/null; then
+        kill "$DESKTOP_PID" 2>/dev/null || true
+        wait "$DESKTOP_PID" 2>/dev/null || true
+    fi
+    echo "🔄 Restarting [desktop]..."
+    python3 "$SCRIPT_DIR/app.py" "$@" > >(awk -v tag="[desktop]" '{ print tag, $0; fflush() }') 2>&1 &
+    DESKTOP_PID=$!
+}
+
+restart_backend() {
+    if [ -n "$AUTO_BACKEND_PID" ] && kill -0 "$AUTO_BACKEND_PID" 2>/dev/null; then
+        kill "$AUTO_BACKEND_PID" 2>/dev/null || true
+        wait "$AUTO_BACKEND_PID" 2>/dev/null || true
+    fi
+    if command -v bun &>/dev/null; then
+        echo "🔄 Restarting [chargenui]..."
+        bun run src/server.ts > >(awk -v tag="[chargenui]" '{ print tag, $0; fflush() }') 2>&1 &
+        AUTO_BACKEND_PID=$!
+    fi
+}
+
 while true; do
-    sleep 1
+    key_action="$(read_launcher_key)"
+    case "$key_action" in
+        CTRL_Q)
+            if [ -n "$AUTO_BACKEND_PID" ] && kill -0 "$AUTO_BACKEND_PID" 2>/dev/null; then
+                kill "$AUTO_BACKEND_PID" 2>/dev/null || true
+                wait "$AUTO_BACKEND_PID" 2>/dev/null || true
+                echo ""
+                echo "🛑 [chargenui] stopped via Ctrl+Q."
+                printf "Restart [chargenui]? [R]estart, [C]ontinue ignoring, or [Q]uit all? (r/c/q): "
+                read -r choice < /dev/tty 2>/dev/null || choice="q"
+                case "$choice" in
+                    r|R) restart_backend ;;
+                    c|C) AUTO_BACKEND_PID="" ;;
+                    *) exit 0 ;;
+                esac
+            fi
+            ;;
+        CTRL_R)
+            restart_backend
+            ;;
+        CTRL_A)
+            echo ""
+            echo "🔄 Restarting ALL apps (Ctrl+A)..."
+            restart_backend
+            restart_desktop
+            ;;
+        CTRL_SHIFT_Q)
+            echo ""
+            printf "⚠️  Close and quit ALL apps? (y/N): "
+            read -r confirm < /dev/tty 2>/dev/null || confirm="n"
+            if [[ "$confirm" =~ ^[Yy]$ ]]; then
+                exit 0
+            fi
+            ;;
+        CTRL_SHIFT_R)
+            echo ""
+            printf "🔍 Restart which app (chargenui, desktop)? "
+            read -r query < /dev/tty 2>/dev/null || query=""
+            matched="$(fuzzy_match_app "$query" "chargenui" "desktop" || true)"
+            if [ "$matched" = "chargenui" ]; then
+                restart_backend
+            elif [ "$matched" = "desktop" ]; then
+                restart_desktop
+            else
+                echo "❌ No app matched '$query'."
+            fi
+            ;;
+    esac
     if [ -n "$DESKTOP_PID" ] && ! kill -0 "$DESKTOP_PID" 2>/dev/null; then
         if [ -z "$AUTO_BACKEND_PID" ]; then
             exit 0

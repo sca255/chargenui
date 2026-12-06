@@ -83,21 +83,21 @@ echo "=========================================================="
 echo "  🔮 CHARGEN HARNESS: Uncensored RP & Vision Forge"
 echo "=========================================================="
 
-# 4. If default mode (no extra frontend/sidecars requested), launch web server directly
-if [ "$START_COMFY_GUI" = false ] && [ "$START_COMFY_CLI" = false ] && [ "$START_DESKTOP_FRONTEND" = false ] && [ "$START_IDEA" = false ]; then
-    echo "Starting CharGen Web Server (Web UI frontend at http://localhost:3333)..."
-    exec bun run src/server.ts
-fi
+# 4. Source shared hotkey & fuzzy matcher
+# shellcheck source=scripts/launcher_keys.sh
+source "$DIR/scripts/launcher_keys.sh"
+setup_launcher_tty
 
-# 5. Multi-component mode: Manage child processes & unified lifecycle
+# 5. Manage child processes & unified lifecycle
 CHILD_PIDS=()
 SERVER_PID=""
 
 cleanup() {
+    restore_launcher_tty
     echo ""
     echo "🛑 Shutting down CharGen services..."
     for pid in "${CHILD_PIDS[@]}"; do
-        if kill -0 "$pid" 2>/dev/null; then
+        if [ -n "$pid" ] && kill -0 "$pid" 2>/dev/null; then
             kill "$pid" 2>/dev/null || true
         fi
     done
@@ -107,6 +107,8 @@ cleanup() {
     exit 0
 }
 trap cleanup SIGINT SIGTERM EXIT
+
+echo "⌨️  Hotkeys: Ctrl+Q (stop server+prompt) | Ctrl+R (restart server) | Ctrl+A (restart all) | Ctrl+Shift+Q/Q (quit all) | Ctrl+Shift+R/R (fuzzy restart)"
 
 # Start requested companion sidecars first
 APP_TAGS=()
@@ -150,15 +152,95 @@ if [ "$START_DESKTOP_FRONTEND" = true ]; then
     launch_prefixed "desktop" "./desktop/run.sh" ./desktop/run.sh
 fi
 
-# Monitor all launched apps; prompt if any closes
+restart_app_by_index() {
+    local idx="$1"
+    local tag="${APP_TAGS[$idx]}"
+    local cmd="${APP_CMDS[$idx]}"
+    local old_pid="${APP_PIDS[$idx]}"
+    if [ -n "$old_pid" ] && kill -0 "$old_pid" 2>/dev/null; then
+        kill "$old_pid" 2>/dev/null || true
+        wait "$old_pid" 2>/dev/null || true
+    fi
+    echo "🔄 Restarting [$tag]..."
+    # shellcheck disable=SC2086
+    $cmd > >(awk -v tag="[$tag]" '{ print tag, $0; fflush() }') 2>&1 &
+    local new_pid=$!
+    CHILD_PIDS+=("$new_pid")
+    APP_PIDS[$idx]="$new_pid"
+    if [ "$tag" = "chargenui" ]; then
+        SERVER_PID="$new_pid"
+    fi
+}
+
+find_app_index() {
+    local target="$1"
+    for idx in "${!APP_TAGS[@]}"; do
+        if [ "${APP_TAGS[$idx]}" = "$target" ]; then
+            echo "$idx"
+            return 0
+        fi
+    done
+    return 1
+}
+
+# Monitor all launched apps & terminal hotkeys
 while [ "${#APP_PIDS[@]}" -gt 0 ]; do
-    sleep 1
+    key_action="$(read_launcher_key)"
+    case "$key_action" in
+        CTRL_Q)
+            srv_idx="$(find_app_index "chargenui" || true)"
+            if [ -n "$srv_idx" ] && [ -n "${APP_PIDS[$srv_idx]}" ]; then
+                kill "${APP_PIDS[$srv_idx]}" 2>/dev/null || true
+                wait "${APP_PIDS[$srv_idx]}" 2>/dev/null || true
+                echo ""
+                echo "🛑 [chargenui] stopped via Ctrl+Q."
+                printf "Restart [chargenui]? [R]estart, [C]ontinue ignoring, or [Q]uit all? (r/c/q): "
+                read -r choice < /dev/tty 2>/dev/null || choice="q"
+                case "$choice" in
+                    r|R) restart_app_by_index "$srv_idx" ;;
+                    c|C) APP_PIDS[$srv_idx]="" ;;
+                    *) exit 0 ;;
+                esac
+            fi
+            ;;
+        CTRL_R)
+            srv_idx="$(find_app_index "chargenui" || true)"
+            [ -n "$srv_idx" ] && restart_app_by_index "$srv_idx"
+            ;;
+        CTRL_A)
+            echo ""
+            echo "🔄 Restarting ALL apps (Ctrl+A)..."
+            for idx in "${!APP_PIDS[@]}"; do
+                [ -n "${APP_PIDS[$idx]}" ] && restart_app_by_index "$idx"
+            done
+            ;;
+        CTRL_SHIFT_Q)
+            echo ""
+            printf "⚠️  Close and quit ALL apps? (y/N): "
+            read -r confirm < /dev/tty 2>/dev/null || confirm="n"
+            if [[ "$confirm" =~ ^[Yy]$ ]]; then
+                exit 0
+            fi
+            ;;
+        CTRL_SHIFT_R)
+            echo ""
+            printf "🔍 Restart which app (%s)? " "${APP_TAGS[*]}"
+            read -r query < /dev/tty 2>/dev/null || query=""
+            matched="$(fuzzy_match_app "$query" "${APP_TAGS[@]}" || true)"
+            if [ -n "$matched" ]; then
+                m_idx="$(find_app_index "$matched" || true)"
+                [ -n "$m_idx" ] && restart_app_by_index "$m_idx"
+            else
+                echo "❌ No app matched '$query'."
+            fi
+            ;;
+    esac
+
     for i in "${!APP_PIDS[@]}"; do
         pid="${APP_PIDS[$i]}"
         [ -z "$pid" ] && continue
         if ! kill -0 "$pid" 2>/dev/null; then
             tag="${APP_TAGS[$i]}"
-            cmd="${APP_CMDS[$i]}"
             echo ""
             echo "⚠️  [$tag] has exited (PID $pid)."
             printf "Choose: [R]estart %s, [C]ontinue ignoring, or [Q]uit all apps? (r/c/q): " "$tag"
@@ -167,12 +249,7 @@ while [ "${#APP_PIDS[@]}" -gt 0 ]; do
             fi
             case "$choice" in
                 r|R)
-                    echo "🔄 Restarting [$tag]..."
-                    # shellcheck disable=SC2086
-                    $cmd > >(awk -v tag="[$tag]" '{ print tag, $0; fflush() }') 2>&1 &
-                    new_pid=$!
-                    CHILD_PIDS+=("$new_pid")
-                    APP_PIDS[$i]="$new_pid"
+                    restart_app_by_index "$i"
                     ;;
                 c|C)
                     echo "⏭️  Ignoring [$tag] and continuing..."
