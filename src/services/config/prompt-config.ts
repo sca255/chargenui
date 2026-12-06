@@ -21,10 +21,7 @@ export const DEFAULT_IMAGE_GENERATION_CONFIG: ImageGenerationConfig = {
   tagRules: `DANBOORU TAG CONVENTIONS:
 - Map visual features (hair, eyes, clothing, expression, framing) to standard booru comma tags (e.g. blue_eyes, white_dress, upper_body).
 - Use lowercase with underscores for multi-word descriptors.
-- Avoid abstract personality descriptions or non-visual text.
-
-NEGATIVE PROMPT CONVENTIONS:
-- Default negative filters: worst quality, low quality, blurry, deformed anatomy, extra digits, text, watermark.`,
+- Avoid abstract personality descriptions or non-visual text.`,
   models: {
     anima: {
       guidance: `TARGET MODEL: CIRCLESTONE LABS ANIMA (QWEN3-0.6B HYBRID: BOORU TAGS + NATURAL LANGUAGE PROSE)
@@ -47,10 +44,7 @@ NEGATIVE PROMPT CONVENTIONS:
 - PROMPT WEIGHTING:
   - Do NOT use SD-style prompt weighting syntax like (tag:1.3) for now; rely on natural language emphasis and tag ordering instead.
 - MULTI-CHARACTER SCENES:
-  - Keep shared tags minimal (e.g. "2girls, anime coloring, cafe interior, medium shot") and let natural language assign who is where and wearing what to avoid concept bleed.
-- NEGATIVE PROMPT (KEEP IT LEAN):
-  - Base Anima: "worst quality, low quality, score_1, score_2, score_3, artist name, blurry, jpeg artifacts, chromatic aberration"
-  - Fine-Tunes: "worst quality, low quality, blurry, jpeg artifacts, chromatic aberration, watermark, signature, artist name, text"`,
+  - Keep shared tags minimal (e.g. "2girls, anime coloring, cafe interior, medium shot") and let natural language assign who is where and wearing what to avoid concept bleed.`,
       defaultPositivePrefix: "masterpiece, best quality, safe, 1girl, solo",
       defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
@@ -78,9 +72,7 @@ NEGATIVE PROMPT CONVENTIONS:
 - PROHIBITIONS:
   - NO natural language prose sentences.
   - NO numbers, measurements, or cup sizes (convert to slender/curvy/large_breasts).
-  - NO abstract non-visual personality lore.
-- NEGATIVE PROMPT:
-  "worst quality, low quality, bad quality, jpeg artifacts, blurry, bad anatomy, bad hands, extra fingers, missing fingers, deformed, malformed, mutated, watermark, signature, text, artist name"`,
+  - NO abstract non-visual personality lore.`,
       defaultPositivePrefix: "masterpiece, newest, very aesthetic, absurdres, highres, 1girl, solo, looking_at_viewer",
       defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
@@ -94,9 +86,7 @@ NEGATIVE PROMPT CONVENTIONS:
 - MUST START with standard Pony score tags:
   "score_9, score_8_up, score_7_up, score_6_up, score_5_up, score_4_up, source_anime, rating_safe" (or "rating_explicit" for mature/NSFW)
 - Follow immediately with count & gaze: "1girl, solo, looking_at_viewer"
-- Follow with concise comma-separated Danbooru tags (underscores for multi-word tags): hair color/length, eye color, expression, signature clothing, pose, lighting.
-- NEGATIVE PROMPT:
-  "score_6, score_5, score_4, source_pony, deformed, bad anatomy, bad hands, text, watermark"`,
+- Follow with concise comma-separated Danbooru tags (underscores for multi-word tags): hair color/length, eye color, expression, signature clothing, pose, lighting.`,
       defaultPositivePrefix:
         "score_9, score_8_up, score_7_up, score_6_up, score_5_up, score_4_up, source_anime, rating_safe, 1girl, solo, looking_at_viewer",
       defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
@@ -110,8 +100,7 @@ NEGATIVE PROMPT CONVENTIONS:
       guidance: `TARGET MODEL: FLUX.1 / SD 3.5 (NATURAL LANGUAGE PROSE)
 - Use rich, descriptive, natural language prose with clear cinematic lighting and tactile fabric/material textures.
 - Do NOT use comma tag salad or generic quality spam (avoid 'masterpiece, best quality, 8k').
-- Explicitly describe: eye color, hairstyle, facial expression, clothing pieces and fabrics, lighting angle, and subtle background depth.
-- NEGATIVE PROMPT: Leave blank or minimal (Flux does not use negative guidance).`,
+- Explicitly describe: eye color, hairstyle, facial expression, clothing pieces and fabrics, lighting angle, and subtle background depth.`,
       defaultPositivePrefix: "",
       defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
@@ -123,9 +112,7 @@ NEGATIVE PROMPT CONVENTIONS:
     sdxl: {
       guidance: `TARGET MODEL: SDXL / STANDARD DIFFUSION
 - Combine strong visual descriptors with sensory details. Focus on lighting, composition, facial fidelity, and costume accuracy.
-- Clean digital art or cinematic photography aesthetic without tag spam.
-- NEGATIVE PROMPT:
-  "low quality, bad anatomy, blurry, deformed, extra limbs, bad hands, text, watermark, signature"`,
+- Clean digital art or cinematic photography aesthetic without tag spam.`,
       defaultPositivePrefix: "masterpiece, 8k, cinematic photo",
       defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
