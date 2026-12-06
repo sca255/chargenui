@@ -34,7 +34,8 @@ DEFAULT_SETTINGS = {
     "comfyUrl": "http://127.0.0.1:8188",
     "sdcppUrl": "http://127.0.0.1:1234",
     "timeout": 0,  # 0 = wait forever
-    "output_format": "png",  # "png" or "webp"
+    "output_format": "png",  # "png", "webp", or "avif"
+    "multi_gen_mode": "multi_request",  # "multi_request" or "batch_size"
     "default_workflow": {},
     "saved_workflows": {},
     "default_loras": [],

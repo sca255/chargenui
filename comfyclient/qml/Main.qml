@@ -1725,6 +1725,7 @@ ApplicationWindow {
                 urlField.text = s.comfyUrl || "http://127.0.0.1:8188"
                 timeoutField.text = String(s.timeout || 0)
                 formatBox.currentIndex = (s.output_format === "avif") ? 2 : ((s.output_format === "webp") ? 1 : 0)
+                multiGenModeBox.currentIndex = (s.multi_gen_mode === "batch_size") ? 1 : 0
                 dialogDefaults = JSON.parse(JSON.stringify(s.defaults_by_purpose || {}))
                 var loraCfg = s.lora_config || {}
                 settingLoraNodeField.text = (loraCfg.node_id !== undefined && loraCfg.node_id !== null) ? String(loraCfg.node_id) : "45"
@@ -1758,6 +1759,7 @@ ApplicationWindow {
                 sdcppUrl: sdcppUrlField.text.trim(),
                 timeout: isNaN(t) ? 0 : t,
                 output_format: (formatBox.currentIndex === 2) ? "avif" : ((formatBox.currentIndex === 1) ? "webp" : "png"),
+                multi_gen_mode: (multiGenModeBox.currentIndex === 1) ? "batch_size" : "multi_request",
                 defaults_by_purpose: dialogDefaults,
                 default_checkpoint: av.checkpoint || "",
                 default_width: av.width || 832,
@@ -1853,6 +1855,20 @@ ApplicationWindow {
                         "PNG (Lossless standard)",
                         "WebP (High quality, ~90% smaller files)",
                         "AVIF (Smallest files, modern)"
+                    ]
+                }
+            }
+
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label { text: "Multi-Gen Mode (2x / 4x):"; color: root.muted }
+                ComboBox {
+                    id: multiGenModeBox
+                    Layout.fillWidth: true
+                    model: [
+                        "Multi-Request (Sequential runs, varied seeds)",
+                        "Batch Size (Single request, EmptyLatentImage.batch_size)"
                     ]
                 }
             }

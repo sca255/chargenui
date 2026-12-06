@@ -390,6 +390,11 @@ def apply_params(
                     elif ctype in ("CheckpointLoaderSimple", "CheckpointLoader", "ImageOnlyCheckpointLoader"):
                         node.setdefault("inputs", {})["ckpt_name"] = p["checkpoint"]
 
+        if p.get("batch_size") and int(p.get("batch_size", 1)) > 1:
+            for node in patched.values():
+                if isinstance(node, dict) and node.get("class_type") in ("EmptyLatentImage", "EmptySD3LatentImage"):
+                    node.setdefault("inputs", {})["batch_size"] = int(p["batch_size"])
+
         return patched, v["seed"]
 
     # Graph node matching mode
@@ -426,13 +431,15 @@ def apply_params(
         for n in find_nodes("UNETLoader", "UnetLoaderGGUF"):
             n.setdefault("inputs", {})["unet_name"] = p["checkpoint"]
 
-    # Latent dimensions
+    # Latent dimensions & batch size
     for n in find_nodes("EmptyLatentImage", "EmptySD3LatentImage"):
         inp = n.setdefault("inputs", {})
         if "width" in p:
             inp["width"] = v["width"]
         if "height" in p:
             inp["height"] = v["height"]
+        if p.get("batch_size") and int(p.get("batch_size", 1)) > 1:
+            inp["batch_size"] = int(p["batch_size"])
 
     # Inject LoRAs into loader node (rgthree / standard / stack)
     wf = inject_loras(wf, loras, settings=settings, params=p)
@@ -932,7 +939,11 @@ class JobRunner:
         initial_gallery_len = len(gallery)
         already_completed = bool(item.get("completed"))
 
-        for run_idx in range(count):
+        multi_gen_mode = str(self.settings.get().get("multi_gen_mode") or "multi_request")
+        use_batch_size = (count > 1 and multi_gen_mode == "batch_size")
+        loop_count = 1 if use_batch_size else count
+
+        for run_idx in range(loop_count):
             if self._cancel.is_set():
                 self.queue.set_runtime(item_id, status="cancelled", repeatCount=0, repeatTotal=0)
                 self.notify_change()
@@ -966,6 +977,8 @@ class JobRunner:
                     raw_params["height"] = p_defs.get("height") or s_data.get("default_height") or 1216
                 if not raw_params.get("checkpoint"):
                     raw_params["checkpoint"] = p_defs.get("checkpoint") or s_data.get("default_checkpoint") or ""
+                if use_batch_size:
+                    raw_params["batch_size"] = count
 
                 # When running multi-runs, use a new random seed for subsequent iterations
                 if run_idx > 0:
@@ -1013,7 +1026,7 @@ class JobRunner:
                                     })
                                     known_filenames.add(fn)
 
-                            is_last = (run_idx == count - 1)
+                            is_last = (run_idx == loop_count - 1)
                             self.queue.set_runtime(
                                 item_id,
                                 status="done" if is_last else "running",
