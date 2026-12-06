@@ -60,11 +60,13 @@ export const state = {
 
   // Image Prompt Queue State
   imageQueue: [],
+  pendingImg2ImgQueue: JSON.parse(localStorage.getItem("chargen_pending_img2img_queue") || "[]"),
   lastGeneratedImagePrompt: null,
   imageConfig: {
     defaultTargetModel: "flux",
     defaultArtStyle: "anime",
     defaultNegativePrompt: "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs,",
+    img2imgMode: false,
   },
 
   // Decision Model (Clef / Jev) Config

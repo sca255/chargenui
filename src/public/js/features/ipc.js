@@ -7,7 +7,7 @@ import { renderThemePills } from "./themes.js";
 import { updateEraDossierPreview } from "./eras.js";
 import { updateActiveCardBadge } from "./library.js";
 import { renderAltGreetings } from "./alt-greetings.js";
-import { refreshImageQueue } from "./image-prompts.js";
+import { refreshImageQueue, flushPendingImg2ImgQueue } from "./image-prompts.js";
 
 // ==================== Inter-Process Communication (IPC) ====================
 let ipcWs = null;
@@ -301,6 +301,7 @@ export function handleIpcMessage(msg) {
     } else if (imageType === "avatar") {
       state.character.avatar = imageDataUrl;
       showIpcToast("✓ Avatar image attached to active character!", "success");
+      flushPendingImg2ImgQueue(imageDataUrl);
     } else if (imageType === "greeting_bg") {
       if (!state.character.data) state.character.data = {};
       if (!state.character.data.extensions) state.character.data.extensions = {};

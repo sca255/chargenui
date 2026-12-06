@@ -879,8 +879,8 @@ class JobRunner:
                         )
                         self.notify_change()
 
-                        # Auto-push generated image back to CharGenUI over IPC only on the first run
-                        should_autosend = (run_idx == 0 and not already_completed and initial_gallery_len == 0)
+                        # Auto-push generated image back to CharGenUI over IPC only on single-run (count == 1)
+                        should_autosend = (count == 1 and run_idx == 0 and not already_completed and initial_gallery_len == 0)
                         if raw_bytes_list and should_autosend:
                             fn = outputs[0]["filename"] if outputs else None
                             self._push_bytes_to_chargenui(item, raw_bytes_list[0], output_format, filename=fn, seed=seed)
@@ -1026,8 +1026,8 @@ class JobRunner:
                             )
                             self.notify_change()
 
-                            # Auto-push generated image back to CharGenUI over IPC only on the first run
-                            should_autosend = (run_idx == 0 and not already_completed and initial_gallery_len == 0)
+                            # Auto-push generated image back to CharGenUI over IPC only on single-run (count == 1)
+                            should_autosend = (count == 1 and run_idx == 0 and not already_completed and initial_gallery_len == 0)
                             if should_autosend:
                                 self._push_to_chargenui(item, outputs, base, seed=seed)
                             run_finished = True

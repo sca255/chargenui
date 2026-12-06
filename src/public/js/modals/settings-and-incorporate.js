@@ -391,6 +391,9 @@ export function openSettingsModal() {
       state.imageConfig?.defaultNegativePrompt ||
       "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs,";
   }
+  if (el.settingImg2ImgMode) {
+    el.settingImg2ImgMode.checked = Boolean(state.imageConfig?.img2imgMode);
+  }
 
   // Populate Decision Model fields
   if (state.decisionConfig) {
@@ -518,7 +521,11 @@ el.btnSaveSettings?.addEventListener("click", () => {
     defaultNegativePrompt:
       el.settingImgDefaultNegative?.value.trim() ||
       "worst quality, low quality, score_1, score_2, score_3, blurry, jpeg artifacts, sepia, bad anatomy, deformed limbs,",
+    img2imgMode: Boolean(el.settingImg2ImgMode?.checked),
   };
+  if (el.btnPruneInvalidImg2Img) {
+    el.btnPruneInvalidImg2Img.style.display = state.imageConfig.img2imgMode ? "inline-flex" : "none";
+  }
 
   state.decisionConfig = {
     provider: el.settingDecisionProvider?.value || "disabled",

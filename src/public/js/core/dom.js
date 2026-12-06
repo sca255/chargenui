@@ -506,6 +506,8 @@ export const el = {
   settingImgDefaultModel: document.getElementById("setting-img-default-model"),
   settingImgDefaultArtStyle: document.getElementById("setting-img-default-art-style"),
   settingImgDefaultNegative: document.getElementById("setting-img-default-negative"),
+  settingImg2ImgMode: document.getElementById("setting-img-img2img-mode"),
+  btnPruneInvalidImg2Img: document.getElementById("btn-prune-invalid-img2img"),
 
   // Decision Model Elements
   settingDecisionProvider: document.getElementById("setting-decision-provider"),

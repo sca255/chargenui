@@ -51,6 +51,9 @@ export async function refreshImageQueue() {
     if (!res.ok) return;
     const data = await res.json();
     state.imageQueue = Array.isArray(data.queue) ? data.queue : [];
+    if (el.btnPruneInvalidImg2Img) {
+      el.btnPruneInvalidImg2Img.style.display = state.imageConfig?.img2imgMode ? "inline-flex" : "none";
+    }
     updateImageQueueBadges();
     renderImageQueue();
   } catch (err) {
@@ -630,18 +633,125 @@ export async function handleQueueGreetingImage(customGreetingText, label = "Gree
     state.lastGeneratedImagePrompt = result;
 
     // Enqueue
-    const qRes = await fetch("/api/image-prompts/queue", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(result),
-    });
-
-    if (!qRes.ok) throw new Error("Failed to add to queue");
-    await refreshImageQueue();
-    showIpcToast(`✓ Generated and queued ${label} prompt!`, "success");
+    const enq = await enqueuePromptRespectingImg2Img(result, false);
+    if (!enq.held) {
+      showIpcToast(`✓ Generated and queued ${label} prompt!`, "success");
+    }
   } catch (err) {
     alert(`Failed to queue ${label} image: ${err.message || err}`);
   }
+}
+
+function savePendingImg2ImgQueue() {
+  try {
+    localStorage.setItem("chargen_pending_img2img_queue", JSON.stringify(state.pendingImg2ImgQueue || []));
+  } catch {}
+}
+
+export async function enqueuePromptRespectingImg2Img(itemPayload, autoDispatch = false) {
+  const img2imgOn = Boolean(state.imageConfig?.img2imgMode);
+  const purpose = itemPayload.imagePurpose || "avatar";
+  const isAvatar = purpose === "avatar" || purpose === "scenario_avatar";
+
+  let payload = { ...itemPayload };
+  if (img2imgOn && !isAvatar) {
+    const avatarRef = state.character?.avatar || "";
+    if (!avatarRef) {
+      if (!Array.isArray(state.pendingImg2ImgQueue)) state.pendingImg2ImgQueue = [];
+      state.pendingImg2ImgQueue.push({
+        itemPayload: payload,
+        autoDispatch: Boolean(autoDispatch),
+        characterId: payload.characterId || state.character?.id || state.character?.name || "",
+      });
+      savePendingImg2ImgQueue();
+      showIpcToast("⏳ img2img Mode: Held non-avatar prompt until Avatar arrives.", "info");
+      return { held: true };
+    }
+    payload.img2img = true;
+    payload.ref_image = avatarRef;
+    payload.params = { ...(payload.params || {}), img2img: true, ref_image: avatarRef };
+  }
+
+  const res = await fetch("/api/image-prompts/queue", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  const data = await res.json();
+  await refreshImageQueue();
+  if (autoDispatch && data.item?.id) {
+    await handleDispatchComfyBatch([data.item.id]);
+  }
+  return { held: false, data };
+}
+
+export async function flushPendingImg2ImgQueue(avatarDataUrl) {
+  if (!state.imageConfig?.img2imgMode || !avatarDataUrl) return;
+  const pending = Array.isArray(state.pendingImg2ImgQueue) ? state.pendingImg2ImgQueue : [];
+  if (pending.length === 0) return;
+
+  const activeCharId = state.character?.id || state.character?.name || "";
+  const remaining = [];
+  const toFlush = [];
+  for (const entry of pending) {
+    if (!entry.characterId || !activeCharId || entry.characterId === activeCharId) {
+      toFlush.push(entry);
+    } else {
+      remaining.push(entry);
+    }
+  }
+  if (toFlush.length === 0) return;
+
+  state.pendingImg2ImgQueue = remaining;
+  savePendingImg2ImgQueue();
+
+  for (const entry of toFlush) {
+    const payload = {
+      ...entry.itemPayload,
+      img2img: true,
+      ref_image: avatarDataUrl,
+      params: { ...(entry.itemPayload?.params || {}), img2img: true, ref_image: avatarDataUrl },
+    };
+    try {
+      const res = await fetch("/api/image-prompts/queue", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload),
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (entry.autoDispatch && data.item?.id) {
+          await handleDispatchComfyBatch([data.item.id]);
+        }
+      }
+    } catch (err) {
+      console.warn("Failed flushing img2img pending prompt:", err);
+    }
+  }
+  await refreshImageQueue();
+  showIpcToast(`🚀 Flushed ${toFlush.length} held img2img prompt(s) using new Avatar!`, "success");
+}
+
+export async function handlePruneInvalidImg2Img() {
+  const invalid = (state.imageQueue || []).filter((item) => {
+    const purpose = item.imagePurpose || "avatar";
+    const isAvatar = purpose === "avatar" || purpose === "scenario_avatar";
+    const isImg2Img = Boolean(item.img2img || item.params?.img2img);
+    return !isAvatar && !isImg2Img;
+  });
+  if (invalid.length === 0) {
+    showIpcToast("✓ No invalid txt2img non-avatar prompts found in queue.", "info");
+    return;
+  }
+  if (!confirm(`Remove ${invalid.length} txt2img non-avatar prompt(s) from the queue?`)) return;
+  for (const item of invalid) {
+    try {
+      await fetch(`/api/image-prompts/queue/${encodeURIComponent(item.id)}`, { method: "DELETE" });
+    } catch {}
+  }
+  await refreshImageQueue();
+  showIpcToast(`🧹 Pruned ${invalid.length} invalid txt2img prompt(s).`, "success");
 }
 
 export async function handleAddLastPromptToQueue() {
@@ -664,16 +774,10 @@ export async function handleAddLastPromptToQueue() {
   };
 
   try {
-    const res = await fetch("/api/image-prompts/queue", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(itemPayload),
-    });
-
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-
-    await refreshImageQueue();
-    switchImgModalTab("img-tab-queue");
+    const enq = await enqueuePromptRespectingImg2Img(itemPayload, false);
+    if (!enq.held) {
+      switchImgModalTab("img-tab-queue");
+    }
   } catch (err) {
     alert("Failed to add prompt to queue: " + (err.message || err));
   }
@@ -702,16 +806,10 @@ export async function handleQuickDispatchPrompt() {
   };
 
   try {
-    const res = await fetch("/api/image-prompts/queue", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(itemPayload),
-    });
-    if (!res.ok) throw new Error(`HTTP ${res.status}`);
-    const data = await res.json();
-    await refreshImageQueue();
-    switchImgModalTab("img-tab-comfy");
-    await handleDispatchComfyBatch(data.item ? [data.item.id] : undefined);
+    const enq = await enqueuePromptRespectingImg2Img(itemPayload, true);
+    if (!enq.held) {
+      switchImgModalTab("img-tab-comfy");
+    }
   } catch (err) {
     alert("Failed to queue & dispatch: " + (err.message || err));
   }
@@ -1067,6 +1165,8 @@ el.btnQueueExportJson?.addEventListener("click", () => {
 el.btnQueueExportText?.addEventListener("click", () => {
   window.location.href = "/api/image-prompts/export?format=text";
 });
+
+el.btnPruneInvalidImg2Img?.addEventListener("click", handlePruneInvalidImg2Img);
 
 el.btnQueueClearDone?.addEventListener("click", async () => {
   if (!confirm("Remove all completed prompts from the queue?")) return;
