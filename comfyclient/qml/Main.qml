@@ -401,7 +401,11 @@ ApplicationWindow {
             root.selectedName = res.name || ""
             nameField.text = res.name || ""
             purposeBox.editText = res.imagePurpose || "avatar"
-            root.setPowerLorasFromList(res.lora || [])
+            if (res.lora && res.lora.length > 0) {
+                root.setPowerLorasFromList(res.lora)
+            } else {
+                root.applyDefaultLoras()
+            }
 
             var wf = res.workflow
             if (typeof wf === "string") {
