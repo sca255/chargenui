@@ -48,6 +48,11 @@ ApplicationWindow {
     property string sdcppUrl: "http://127.0.0.1:1234"
     property string outputFormat: "png"
     property var defaultWorkflow: ({})
+    property var savedWorkflows: ({})
+    property string selectedSavedWorkflowName: ""
+    property var defaultLoras: []
+    property var powerLoraRows: []
+    property int powerLoraEditIndex: -1
     property string defaultCheckpoint: ""
     property int defaultWidth: 832
     property int defaultHeight: 1216
@@ -82,6 +87,11 @@ ApplicationWindow {
             root.sdcppUrl = s.sdcppUrl || "http://127.0.0.1:1234"
             root.outputFormat = s.output_format || "png"
             root.defaultWorkflow = s.default_workflow || {}
+            root.savedWorkflows = s.saved_workflows || {}
+            root.defaultLoras = s.default_loras || []
+            if (root.powerLoraRows.length === 0 && (!loraField.text || loraField.text.trim().length === 0)) {
+                root.applyDefaultLoras()
+            }
             root.defaultCheckpoint = s.default_checkpoint || ""
             root.defaultWidth = (s.default_width > 0) ? s.default_width : 832
             root.defaultHeight = (s.default_height > 0) ? s.default_height : 1216
@@ -316,6 +326,7 @@ ApplicationWindow {
         nameField.text = ""
         purposeBox.editText = "avatar"
         loraField.text = ""
+        root.applyDefaultLoras()
         var defaultWf = (root.defaultWorkflow && Object.keys(root.defaultWorkflow).length)
                         ? root.defaultWorkflow : {}
         workflowText.text = Object.keys(defaultWf).length ? JSON.stringify(defaultWf, null, 2) : "{}"
@@ -388,6 +399,7 @@ ApplicationWindow {
             nameField.text = res.name || ""
             purposeBox.editText = res.imagePurpose || "avatar"
             loraField.text = (res.lora || []).join(", ")
+            root.syncFieldToPowerLoras()
 
             var wf = res.workflow
             if (typeof wf === "string") {
@@ -701,6 +713,144 @@ ApplicationWindow {
         }
         workflowText.text = JSON.stringify(root.defaultWorkflow, null, 2)
         setStatus("Loaded default workflow template", false)
+    }
+
+    function saveNamedWorkflow(name) {
+        var clean = (name || "").trim()
+        if (!clean) {
+            setStatus("Enter a workflow name to save", true)
+            return
+        }
+        var wf
+        try {
+            wf = JSON.parse(workflowText.text || "{}")
+        } catch (e) {
+            setStatus("Workflow JSON is invalid: " + e.message, true)
+            return
+        }
+        if (!wf || Object.keys(wf).length === 0) {
+            setStatus("Workflow JSON is empty", true)
+            return
+        }
+        var updated = Object.assign({}, root.savedWorkflows || {})
+        updated[clean] = wf
+        rpc("set_settings", { saved_workflows: updated }, function(s) {
+            root.savedWorkflows = s.saved_workflows || updated
+            root.selectedSavedWorkflowName = clean
+            setStatus("Saved workflow '" + clean + "'", false)
+        })
+    }
+
+    function loadNamedWorkflow(name) {
+        var clean = (name || "").trim()
+        var map = root.savedWorkflows || {}
+        if (!clean || !map[clean]) {
+            setStatus("Saved workflow not found: " + clean, true)
+            return
+        }
+        root.selectedSavedWorkflowName = clean
+        workflowText.text = JSON.stringify(map[clean], null, 2)
+        setStatus("Loaded saved workflow '" + clean + "'", false)
+    }
+
+    function applyDefaultLoras() {
+        var defs = root.defaultLoras || []
+        if (!defs || defs.length === 0) {
+            root.powerLoraRows = []
+            loraField.text = ""
+        root.applyDefaultLoras()
+            return
+        }
+        var rows = []
+        for (var i = 0; i < defs.length; i++) {
+            var item = defs[i]
+            if (typeof item === "string") {
+                var p = item.trim()
+                if (!p) continue
+                var idx = p.lastIndexOf(":")
+                var name = p
+                var st = 1.0
+                if (idx > 0) {
+                    var maybeNum = parseFloat(p.substring(idx + 1))
+                    if (!isNaN(maybeNum)) {
+                        name = p.substring(0, idx).trim()
+                        st = maybeNum
+                    }
+                }
+                rows.push({ on: true, lora: name, strength: st })
+            } else if (item && item.lora) {
+                rows.push({ on: true, lora: item.lora, strength: (typeof item.strength === "number" ? item.strength : 1.0) })
+            }
+        }
+        root.powerLoraRows = rows
+        root.syncPowerLorasToField()
+    }
+
+    function saveCurrentAsDefaultLoras() {
+        var list = []
+        for (var i = 0; i < root.powerLoraRows.length; i++) {
+            var r = root.powerLoraRows[i]
+            if (r && r.on && r.lora && r.lora.trim().length > 0) {
+                list.push({ lora: r.lora.trim(), strength: (typeof r.strength === "number" ? r.strength : 1.0) })
+            }
+        }
+        rpc("set_settings", { default_loras: list }, function(s) {
+            root.defaultLoras = s.default_loras || list
+            setStatus(list.length > 0 ? ("Saved " + list.length + " default LoRA(s) ★") : "Cleared default LoRAs", false)
+        })
+    }
+
+    function syncPowerLorasToField() {
+        var parts = []
+        for (var i = 0; i < root.powerLoraRows.length; i++) {
+            var r = root.powerLoraRows[i]
+            if (r && r.on && r.lora && r.lora.trim().length > 0) {
+                var st = (typeof r.strength === "number") ? r.strength.toFixed(2) : "1.00"
+                parts.push(r.lora.trim() + ":" + st)
+            }
+        }
+        loraField.text = parts.join(", ")
+    }
+
+    function syncFieldToPowerLoras() {
+        var txt = (loraField.text || "").trim()
+        if (!txt) {
+            root.powerLoraRows = []
+            return
+        }
+        var parts = txt.split(",")
+        var rows = []
+        for (var i = 0; i < parts.length; i++) {
+            var p = parts[i].trim()
+            if (!p) continue
+            var idx = p.lastIndexOf(":")
+            var name = p
+            var st = 1.0
+            if (idx > 0) {
+                var maybeNum = parseFloat(p.substring(idx + 1))
+                if (!isNaN(maybeNum)) {
+                    name = p.substring(0, idx).trim()
+                    st = maybeNum
+                }
+            }
+            rows.push({ on: true, lora: name, strength: st })
+        }
+        root.powerLoraRows = rows
+    }
+
+    function deleteNamedWorkflow(name) {
+        var clean = (name || "").trim()
+        var map = root.savedWorkflows || {}
+        if (!clean || !map[clean]) return
+        var updated = Object.assign({}, map)
+        delete updated[clean]
+        rpc("set_settings", { saved_workflows: updated }, function(s) {
+            root.savedWorkflows = s.saved_workflows || updated
+            if (root.selectedSavedWorkflowName === clean) {
+                root.selectedSavedWorkflowName = ""
+            }
+            setStatus("Deleted saved workflow '" + clean + "'", false)
+        })
     }
 
     function imageUrl(o) {
@@ -2206,7 +2356,225 @@ ApplicationWindow {
                                 }
                             }
 
-                            Label { text: "LoRAs (comma-separated, e.g. MatureFemaleSliderAnima:1.5, ZodaPlus:1.0):"; color: root.muted; font.bold: true }
+                            // Power Lora Loader (rgthree) UI
+                            Rectangle {
+                                Layout.fillWidth: true
+                                implicitHeight: powerLoraCol.implicitHeight + 16
+                                radius: 8
+                                color: "#232327"
+                                border.color: "#3f3f46"
+                                border.width: 1
+
+                                ColumnLayout {
+                                    id: powerLoraCol
+                                    anchors.fill: parent
+                                    anchors.margins: 8
+                                    spacing: 6
+
+                                    // Header
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        Rectangle {
+                                            width: 8; height: 8; radius: 4
+                                            color: "#71717a"
+                                        }
+                                        Label {
+                                            text: "Power Lora Loader (rgthree)"
+                                            color: "#e4e4e7"
+                                            font.bold: true
+                                            font.pixelSize: 12
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        Rectangle {
+                                            radius: 4
+                                            color: "#1e3a2f"
+                                            border.color: "#2d5a46"
+                                            implicitWidth: rgBadge.implicitWidth + 10
+                                            implicitHeight: 18
+                                            Label {
+                                                id: rgBadge
+                                                anchors.centerIn: parent
+                                                text: "rgthree-comfy"
+                                                color: "#86efac"
+                                                font.pixelSize: 10
+                                            }
+                                        }
+                                    }
+
+                                    // Toggle All + Strength header
+                                    RowLayout {
+                                        Layout.fillWidth: true
+                                        spacing: 8
+                                        Switch {
+                                            id: toggleAllLorasSwitch
+                                            checked: {
+                                                if (!root.powerLoraRows || root.powerLoraRows.length === 0) return false
+                                                for (var i = 0; i < root.powerLoraRows.length; i++) {
+                                                    if (!root.powerLoraRows[i].on) return false
+                                                }
+                                                return true
+                                            }
+                                            onToggled: {
+                                                var next = []
+                                                for (var i = 0; i < root.powerLoraRows.length; i++) {
+                                                    var r = Object.assign({}, root.powerLoraRows[i])
+                                                    r.on = checked
+                                                    next.push(r)
+                                                }
+                                                root.powerLoraRows = next
+                                                root.syncPowerLorasToField()
+                                            }
+                                        }
+                                        Label {
+                                            text: "Toggle All"
+                                            color: "#a1a1aa"
+                                            font.pixelSize: 11
+                                        }
+                                        Item { Layout.fillWidth: true }
+                                        ToolButton {
+                                            text: "★ Set Default"
+                                            font.pixelSize: 10
+                                            ToolTip.visible: hovered
+                                            ToolTip.text: "Save currently enabled LoRAs as default for new prompts (empty clears)"
+                                            onClicked: root.saveCurrentAsDefaultLoras()
+                                        }
+                                        Label {
+                                            text: "Strength"
+                                            color: "#a1a1aa"
+                                            font.pixelSize: 11
+                                        }
+                                    }
+
+                                    // LoRA Rows
+                                    Repeater {
+                                        model: root.powerLoraRows
+                                        delegate: Rectangle {
+                                            Layout.fillWidth: true
+                                            height: 28
+                                            radius: 14
+                                            color: "#2e2e33"
+                                            border.color: "#45454d"
+                                            border.width: 1
+
+                                            RowLayout {
+                                                anchors.fill: parent
+                                                anchors.leftMargin: 6
+                                                anchors.rightMargin: 6
+                                                spacing: 6
+
+                                                Switch {
+                                                    checked: Boolean(modelData.on)
+                                                    scale: 0.78
+                                                    onToggled: {
+                                                        var next = root.powerLoraRows.slice()
+                                                        var r = Object.assign({}, next[index])
+                                                        r.on = checked
+                                                        next[index] = r
+                                                        root.powerLoraRows = next
+                                                        root.syncPowerLorasToField()
+                                                    }
+                                                }
+
+                                                Label {
+                                                    Layout.fillWidth: true
+                                                    text: modelData.lora || "Select LoRA..."
+                                                    color: modelData.on ? "#f4f4f5" : "#71717a"
+                                                    font.pixelSize: 11
+                                                    elide: Text.ElideRight
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: {
+                                                            root.powerLoraEditIndex = index
+                                                            loraPickerPopup.open()
+                                                        }
+                                                    }
+                                                }
+
+                                                ToolButton {
+                                                    text: "ⓘ"
+                                                    font.pixelSize: 11
+                                                    implicitWidth: 22
+                                                    implicitHeight: 22
+                                                    ToolTip.visible: hovered
+                                                    ToolTip.text: modelData.lora || "No LoRA selected"
+                                                    onClicked: root.setStatus("LoRA: " + (modelData.lora || "None"), false)
+                                                }
+
+                                                ToolButton {
+                                                    text: "◀"
+                                                    font.pixelSize: 10
+                                                    implicitWidth: 20
+                                                    implicitHeight: 22
+                                                    onClicked: {
+                                                        var next = root.powerLoraRows.slice()
+                                                        var r = Object.assign({}, next[index])
+                                                        r.strength = Math.round(((r.strength || 1.0) - 0.1) * 100) / 100
+                                                        next[index] = r
+                                                        root.powerLoraRows = next
+                                                        root.syncPowerLorasToField()
+                                                    }
+                                                }
+
+                                                Label {
+                                                    text: (typeof modelData.strength === "number" ? modelData.strength : 1.0).toFixed(2)
+                                                    color: "#e4e4e7"
+                                                    font.pixelSize: 11
+                                                    font.family: "monospace"
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    Layout.preferredWidth: 38
+                                                }
+
+                                                ToolButton {
+                                                    text: "▶"
+                                                    font.pixelSize: 10
+                                                    implicitWidth: 20
+                                                    implicitHeight: 22
+                                                    onClicked: {
+                                                        var next = root.powerLoraRows.slice()
+                                                        var r = Object.assign({}, next[index])
+                                                        r.strength = Math.round(((r.strength || 1.0) + 0.1) * 100) / 100
+                                                        next[index] = r
+                                                        root.powerLoraRows = next
+                                                        root.syncPowerLorasToField()
+                                                    }
+                                                }
+
+                                                ToolButton {
+                                                    text: "✕"
+                                                    font.pixelSize: 10
+                                                    implicitWidth: 20
+                                                    implicitHeight: 22
+                                                    onClicked: {
+                                                        var next = root.powerLoraRows.slice()
+                                                        next.splice(index, 1)
+                                                        root.powerLoraRows = next
+                                                        root.syncPowerLorasToField()
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    // + Add Lora button
+                                    Button {
+                                        Layout.fillWidth: true
+                                        height: 28
+                                        text: "+ Add Lora"
+                                        onClicked: {
+                                            if (root.loras && root.loras.length > 0) {
+                                                root.powerLoraEditIndex = -1
+                                                loraPickerPopup.open()
+                                            } else {
+                                                var next = root.powerLoraRows.slice()
+                                                next.push({ on: true, lora: "", strength: 1.0 })
+                                                root.powerLoraRows = next
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 6
@@ -2216,6 +2584,7 @@ ApplicationWindow {
                                     placeholderText: "e.g. MatureFemaleSliderAnima.safetensors:1.5, Costume:0.8"
                                     selectByMouse: true
                                     color: "#ffffff"
+                                    onEditingFinished: root.syncFieldToPowerLoras()
                                 }
                                 ToolButton {
                                     text: "+ LoRA"
@@ -2428,6 +2797,46 @@ ApplicationWindow {
                                 text: "🔍 Dry Run"
                                 flat: true
                                 onClicked: root.openDryRun()
+                            }
+                        }
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Label {
+                                text: "Saved:"
+                                color: root.muted
+                            }
+                            ComboBox {
+                                id: savedWorkflowCombo
+                                Layout.preferredWidth: 230
+                                model: Object.keys(root.savedWorkflows || {}).sort()
+                                onActivated: {
+                                    if (currentText) {
+                                        savedWorkflowNameField.text = currentText
+                                        root.loadNamedWorkflow(currentText)
+                                    }
+                                }
+                            }
+                            Button {
+                                text: "Load"
+                                enabled: savedWorkflowCombo.currentText.length > 0
+                                onClicked: root.loadNamedWorkflow(savedWorkflowCombo.currentText)
+                            }
+                            Button {
+                                text: "Delete"
+                                flat: true
+                                enabled: savedWorkflowCombo.currentText.length > 0
+                                onClicked: root.deleteNamedWorkflow(savedWorkflowCombo.currentText)
+                            }
+                            TextField {
+                                id: savedWorkflowNameField
+                                Layout.fillWidth: true
+                                placeholderText: "Workflow name to save..."
+                                text: root.selectedSavedWorkflowName
+                            }
+                            Button {
+                                text: "💾 Save Workflow"
+                                onClicked: root.saveNamedWorkflow(savedWorkflowNameField.text)
                             }
                         }
                         ScrollView {

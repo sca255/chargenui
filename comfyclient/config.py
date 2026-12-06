@@ -34,6 +34,8 @@ DEFAULT_SETTINGS = {
     "timeout": 0,  # 0 = wait forever
     "output_format": "png",  # "png" or "webp"
     "default_workflow": {},
+    "saved_workflows": {},
+    "default_loras": [],
     "default_checkpoint": "",
     "default_width": 832,
     "default_height": 1216,
@@ -596,7 +598,7 @@ class Settings:
                 with open(self.path, "r", encoding="utf-8") as f:
                     saved = json.load(f)
                     for k, v in saved.items():
-                        if k == "default_workflow":
+                        if k in ("default_workflow", "saved_workflows"):
                             self._data[k] = copy.deepcopy(v)
                         elif isinstance(v, dict) and isinstance(self._data.get(k), dict):
                             self._merge(self._data[k], v)
@@ -620,7 +622,7 @@ class Settings:
     def update(self, values: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:
             for k, v in values.items():
-                if k == "default_workflow":
+                if k in ("default_workflow", "saved_workflows"):
                     # Workflow DAG graphs must be replaced wholesale, not merged
                     self._data[k] = copy.deepcopy(v)
                 elif k in self._data:

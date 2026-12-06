@@ -427,10 +427,74 @@ def apply_params(
     # Inject LoRAs into loader node (rgthree / standard / stack)
     wf = inject_loras(wf, loras, settings=settings, params=p)
 
+    # img2img support: LoadImage + ComfySwitchNode
+    img2img_on = bool(p.get("img2img"))
+    ref_image = str(p.get("ref_image") or p.get("image_path") or p.get("avatar_path") or "").strip()
+    comfy_url = str((settings or {}).get("comfyUrl") or "http://127.0.0.1:8188").rstrip("/")
+    if img2img_on and ref_image:
+        uploaded_name = _upload_image_to_comfy(comfy_url, ref_image)
+        if uploaded_name:
+            for n in find_nodes("LoadImage"):
+                n.setdefault("inputs", {})["image"] = uploaded_name
+        for n in find_nodes("ComfySwitchNode"):
+            n.setdefault("inputs", {})["switch"] = True
+    else:
+        for n in find_nodes("ComfySwitchNode"):
+            n.setdefault("inputs", {})["switch"] = False
+
     if "checkpoint" in p and "44:48" in wf and p["checkpoint"] and isinstance(wf["44:48"], dict):
         wf["44:48"].setdefault("inputs", {})["unet_name"] = p["checkpoint"]
 
     return wf, v["seed"]
+
+
+def _upload_image_to_comfy(comfy_url: str, image_path: str) -> Optional[str]:
+    """Uploads a local file or data URL to ComfyUI /upload/image and returns the filename."""
+    import uuid as _uuid
+    clean = image_path.replace("file://", "").strip()
+    raw_bytes = None
+    filename = "chargen_ref.png"
+    if clean.startswith("data:image/"):
+        try:
+            header, b64 = clean.split(",", 1)
+            ext = "png"
+            if "jpeg" in header or "jpg" in header:
+                ext = "jpg"
+            elif "webp" in header:
+                ext = "webp"
+            filename = f"chargen_ref_{_uuid.uuid4().hex[:8]}.{ext}"
+            raw_bytes = base64.b64decode(b64)
+        except Exception:
+            return None
+    elif os.path.exists(clean):
+        filename = os.path.basename(clean)
+        try:
+            with open(clean, "rb") as f:
+                raw_bytes = f.read()
+        except Exception:
+            return None
+    else:
+        return clean if clean else None
+
+    boundary = f"----ComfyClientBoundary{_uuid.uuid4().hex}"
+    body = (
+        f"--{boundary}\r\n"
+        f'Content-Disposition: form-data; name="image"; filename="{filename}"\r\n'
+        f"Content-Type: application/octet-stream\r\n\r\n"
+    ).encode("utf-8") + raw_bytes + f"\r\n--{boundary}--\r\n".encode("utf-8")
+
+    req = urllib.request.Request(
+        f"{comfy_url}/upload/image",
+        data=body,
+        headers={"Content-Type": f"multipart/form-data; boundary={boundary}"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=15) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+            return data.get("name") or filename
+    except Exception:
+        return None
 
 
 def http_json(url: str, data: Optional[dict] = None, timeout: float = 30) -> Dict[str, Any]:
