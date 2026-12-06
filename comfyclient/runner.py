@@ -507,11 +507,12 @@ def _upload_image_to_comfy(comfy_url: str, image_path: str) -> Optional[str]:
         return None
 
 
-def http_json(url: str, data: Optional[dict] = None, timeout: float = 30) -> Dict[str, Any]:
+def http_json(url: str, data: Optional[dict] = None, timeout: Optional[float] = 30) -> Dict[str, Any]:
     body = json.dumps(data).encode("utf-8") if data is not None else None
     req = urllib.request.Request(url, data=body, headers={"Content-Type": "application/json"})
+    t = None if (timeout is not None and timeout <= 0) else timeout
     try:
-        with urllib.request.urlopen(req, timeout=timeout) as r:
+        with urllib.request.urlopen(req, timeout=t) as r:
             raw = r.read().decode("utf-8")
             return json.loads(raw) if raw else {}
     except urllib.error.HTTPError as exc:
@@ -747,7 +748,8 @@ class JobRunner:
 
         s_data = self.settings.get()
         sdcpp_url = self._sdcpp_base()
-        sd_client = SdCppClient(base_url=sdcpp_url)
+        s_timeout = float(self.settings.get().get("timeout") or 0)
+        sd_client = SdCppClient(base_url=sdcpp_url, timeout=(s_timeout if s_timeout > 0 else None))
         output_format = s_data.get("output_format", "png").lower()
         if output_format not in ("png", "jpeg", "webp"):
             output_format = "png"
@@ -971,14 +973,15 @@ class JobRunner:
 
                 patched_wf, seed = apply_params(wf_template, raw_params, settings=s_data)
                 base = self._base()
-                res = http_json(f"{base}/prompt", data={"prompt": patched_wf}, timeout=30)
+                timeout = float(self.settings.get().get("timeout") or 0)
+                req_timeout = timeout if timeout > 0 else None
+                res = http_json(f"{base}/prompt", data={"prompt": patched_wf}, timeout=req_timeout)
                 pid = res.get("prompt_id")
                 if not pid:
                     raise RuntimeError("ComfyUI did not return a prompt_id")
 
                 self.queue.set_runtime(item_id, promptId=pid, seed=seed)
                 self.notify_change()
-                timeout = float(self.settings.get().get("timeout") or 0)
                 deadline = time.time() + timeout if timeout > 0 else None
 
                 # Poll for completion
@@ -986,7 +989,7 @@ class JobRunner:
                 while not run_finished:
                     if self._cancel.is_set():
                         raise Cancelled()
-                    hist = http_json(f"{base}/history/{pid}", timeout=10)
+                    hist = http_json(f"{base}/history/{pid}", timeout=(timeout if timeout > 0 else 60))
                     entry = hist.get(pid)
                     if entry:
                         status = entry.get("status", {})
@@ -1074,7 +1077,7 @@ class JobRunner:
                 f"&subfolder={urllib.parse.quote(im_meta.get('subfolder', ''))}"
                 f"&type={urllib.parse.quote(im_meta.get('type', 'output'))}"
             )
-            with urllib.request.urlopen(v_url, timeout=15) as r:
+            with urllib.request.urlopen(v_url, timeout=60) as r:
                 im_bytes = r.read()
 
             output_format = self.settings.get().get("output_format", "png").lower()

@@ -12,9 +12,9 @@ import urllib.error
 from typing import Any, Dict, List, Optional, Tuple
 
 class SdCppClient:
-    def __init__(self, base_url: str = "http://127.0.0.1:1234", timeout: float = 30):
+    def __init__(self, base_url: str = "http://127.0.0.1:1234", timeout: Optional[float] = None):
         self.base_url = base_url.rstrip("/")
-        self.timeout = timeout
+        self.timeout = None if (timeout is not None and timeout <= 0) else timeout
 
     def _request(self, method: str, endpoint: str, data: Optional[Dict[str, Any]] = None, timeout: Optional[float] = None) -> Dict[str, Any]:
         url = f"{self.base_url}{endpoint}"
@@ -89,14 +89,14 @@ class SdCppClient:
 
     def submit_img_gen(self, payload: Dict[str, Any]) -> str:
         """Submits an img_gen job and returns the job ID."""
-        resp = self._request("POST", "/sdcpp/v1/img_gen", data=payload, timeout=30)
+        resp = self._request("POST", "/sdcpp/v1/img_gen", data=payload, timeout=self.timeout)
         job_id = resp.get("id")
         if not job_id:
             raise RuntimeError(f"sd.cpp server did not return a job ID: {resp}")
         return job_id
 
     def get_job(self, job_id: str) -> Dict[str, Any]:
-        return self._request("GET", f"/sdcpp/v1/jobs/{job_id}", timeout=10)
+        return self._request("GET", f"/sdcpp/v1/jobs/{job_id}", timeout=self.timeout or 30)
 
     def cancel_job(self, job_id: str) -> bool:
         try:
