@@ -494,6 +494,7 @@ export const el = {
   settingBaseUrl: document.getElementById("setting-base-url"),
   settingModelName: document.getElementById("setting-model-name"),
   settingTemperature: document.getElementById("setting-temperature"),
+  settingDisableReasoning: document.getElementById("setting-disable-reasoning"),
   tempVal: document.getElementById("temp-val"),
   groupBaseUrl: document.getElementById("group-base-url"),
   settingEnvDetected: document.getElementById("setting-env-detected"),

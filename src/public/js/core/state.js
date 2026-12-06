@@ -23,6 +23,7 @@ export const state = {
   provider: {
     type: "none",
     apiKey: "",
+    disableReasoning: true,
     baseUrl: "",
     model: "",
     temperature: 0.85

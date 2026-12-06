@@ -11,6 +11,7 @@ export interface ProviderConfig {
   temperature?: number;
   topP?: number;
   maxTokens?: number;
+  disableReasoning?: boolean;
 }
 
 export interface ChatMessage {

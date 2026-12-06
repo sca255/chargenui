@@ -144,6 +144,10 @@ export async function callLlamaCpp(
     body.response_format = { type: "json_object" };
   }
 
+  if (config.disableReasoning !== false) {
+    body.chat_template_kwargs = { enable_thinking: false };
+  }
+
   const timeoutMs = getRequestTimeoutMs();
   const startTime = Date.now();
   let resText = "";

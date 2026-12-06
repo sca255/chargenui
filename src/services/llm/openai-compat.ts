@@ -57,6 +57,10 @@ export async function callOpenAICompat(
     body.response_format = { type: "json_object" };
   }
 
+  if (config.disableReasoning !== false && (config.type !== "openai" || baseUrl.includes("localhost") || baseUrl.includes("127.0.0.1"))) {
+    body.chat_template_kwargs = { enable_thinking: false };
+  }
+
   // 30 minute timeout (1,800,000 ms) via lower-level streaming HTTP request with TCP keep-alive
   const timeoutMs = 30 * 60 * 1000;
   const rawRes = await rawHttpPost(url, headers, body, timeoutMs);

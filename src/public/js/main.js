@@ -49,6 +49,9 @@ async function initApp() {
     } catch {}
   }
 
+  if (el.settingDisableReasoning) {
+    el.settingDisableReasoning.checked = state.provider?.disableReasoning !== false;
+  }
   const savedSearch = localStorage.getItem("chargen_search_config");
   if (savedSearch) {
     try {

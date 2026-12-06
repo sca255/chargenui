@@ -374,6 +374,9 @@ export function openSettingsModal() {
   el.settingModelName.value = state.provider.model || "";
   el.settingTemperature.value = state.provider.temperature || 0.85;
   el.tempVal.textContent = state.provider.temperature || 0.85;
+  if (el.settingDisableReasoning) {
+    el.settingDisableReasoning.checked = state.provider.disableReasoning !== false;
+  }
 
   if (state.searchConfig) {
     if (el.settingSearchProvider) el.settingSearchProvider.value = state.searchConfig.provider || "duckduckgo";
@@ -508,6 +511,7 @@ el.btnSaveSettings?.addEventListener("click", () => {
   state.provider.baseUrl = el.settingBaseUrl.value.trim();
   state.provider.model = el.settingModelName.value.trim();
   state.provider.temperature = parseFloat(el.settingTemperature.value);
+  state.provider.disableReasoning = el.settingDisableReasoning ? Boolean(el.settingDisableReasoning.checked) : true;
 
   state.searchConfig = {
     provider: el.settingSearchProvider?.value || "duckduckgo",
