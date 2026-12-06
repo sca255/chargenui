@@ -318,6 +318,8 @@ class PromptQueue:
                 out[k] = _externalize_data_url(old[k], q_path) if k.endswith("DataUrl") else old[k]
 
         for k in RUNTIME_KEYS:
+            if k in ("outputs", "gallery"):
+                continue
             if k in item:
                 out[k] = item[k]
             elif k in old:
