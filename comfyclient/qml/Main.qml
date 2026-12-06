@@ -865,6 +865,10 @@ ApplicationWindow {
             }
             if (o.startsWith("/")) return "file://" + o
         }
+        var fn = (typeof o === "string") ? o : (o.filename || "")
+        if (fn.startsWith("sdcpp_")) {
+            return "image://localfile/" + encodeURIComponent(fn)
+        }
         if (typeof o === "object") {
             if (o.filepath) {
                 return o.filepath.startsWith("file://") ? o.filepath : ("file://" + o.filepath)
@@ -872,11 +876,7 @@ ApplicationWindow {
             var direct = o.url || o.data_url || o.imageDataUrl || ""
             if (direct) return direct
         }
-        var fn = (typeof o === "string") ? o : (o.filename || "")
         if (!fn) return ""
-        if (fn.startsWith("sdcpp_")) {
-            return "image://localfile/" + encodeURIComponent(fn)
-        }
         var sub = (typeof o === "object" && o.subfolder) ? o.subfolder : ""
         var t = (typeof o === "object" && o.type) ? o.type : "output"
         return root.comfyUrl.replace(/\/+$/, "") + "/view?filename=" + encodeURIComponent(fn)
