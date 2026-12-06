@@ -804,7 +804,6 @@ class JobRunner:
 
                         outputs = []
                         out_dir = self._output_dir()
-                        ext = output_format if output_format != "jpeg" else "jpg"
                         raw_bytes_list: List[bytes] = []
 
                         for img_obj in images:
@@ -814,10 +813,20 @@ class JobRunner:
                             img_bytes = base64.b64decode(b64_data)
                             ts = int(time.time())
                             safe_name = re.sub(r"[^\w\-]", "_", str(item_id))[:30]
-                            filename = f"sdcpp_{safe_name}_{seed}_{ts}.{ext}"
+                            filename = f"sdcpp_{safe_name}_{seed}_{ts}.avif"
                             file_path = os.path.join(out_dir, filename)
-                            with open(file_path, "wb") as f:
-                                f.write(img_bytes)
+                            try:
+                                import io
+                                from PIL import Image
+                                with Image.open(io.BytesIO(img_bytes)) as im:
+                                    im.save(file_path, format="AVIF", quality=85)
+                                with open(file_path, "rb") as f:
+                                    img_bytes = f.read()
+                            except Exception:
+                                filename = f"sdcpp_{safe_name}_{seed}_{ts}.png"
+                                file_path = os.path.join(out_dir, filename)
+                                with open(file_path, "wb") as f:
+                                    f.write(img_bytes)
 
                             outputs.append({
                                 "filename": filename,
