@@ -1915,7 +1915,7 @@ ApplicationWindow {
                 }
                 Label { text: "Presets:"; color: root.muted }
                 Button {
-                    text: "Power Lora (rgthree)"
+                    text: "Dynamic LoRA Slots"
                     flat: true
                     font.pixelSize: 11
                     onClicked: {
@@ -2475,7 +2475,7 @@ ApplicationWindow {
                                             color: "#71717a"
                                         }
                                         Label {
-                                            text: "Power Lora Loader (rgthree)"
+                                            text: "LoRA Loader"
                                             color: "#e4e4e7"
                                             font.bold: true
                                             font.pixelSize: 12
@@ -2485,12 +2485,12 @@ ApplicationWindow {
                                             radius: 4
                                             color: "#1e3a2f"
                                             border.color: "#2d5a46"
-                                            implicitWidth: rgBadge.implicitWidth + 10
+                                            implicitWidth: loraCountBadge.implicitWidth + 10
                                             implicitHeight: 18
                                             Label {
-                                                id: rgBadge
+                                                id: loraCountBadge
                                                 anchors.centerIn: parent
-                                                text: "rgthree-comfy"
+                                                text: root.activeLoraSpecs().length + " active"
                                                 color: "#86efac"
                                                 font.pixelSize: 10
                                             }
