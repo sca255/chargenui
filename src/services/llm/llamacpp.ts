@@ -146,7 +146,7 @@ export async function callLlamaCpp(
 
   if (config.disableReasoning !== false) {
     body.chat_template_kwargs = { enable_thinking: false };
-    body.reasoning_budget = 0;
+    body.reasoning_budget = 100;
   }
 
   const timeoutMs = getRequestTimeoutMs();
