@@ -109,44 +109,80 @@ cleanup() {
 trap cleanup SIGINT SIGTERM EXIT
 
 # Start requested companion sidecars first
+APP_TAGS=()
+APP_PIDS=()
+APP_CMDS=()
+
 launch_prefixed() {
     local tag="$1"
-    shift
+    local cmd_str="$2"
+    shift 2
     "$@" > >(awk -v tag="[$tag]" '{ print tag, $0; fflush() }') 2>&1 &
-    CHILD_PIDS+=($!)
+    local pid=$!
+    CHILD_PIDS+=("$pid")
+    APP_TAGS+=("$tag")
+    APP_PIDS+=("$pid")
+    APP_CMDS+=("$cmd_str")
 }
 
 if [ "$START_COMFY_GUI" = true ]; then
     echo "🎨 Launching ComfyClient GUI (Diffusion Sidecar)..."
-    launch_prefixed "comfyclient" ./comfyclient/run.sh
+    launch_prefixed "comfyclient" "./comfyclient/run.sh" ./comfyclient/run.sh
 fi
 
 if [ "$START_COMFY_CLI" = true ]; then
     echo "⚡ Launching ComClientCLI daemon (Diffusion Sidecar)..."
-    launch_prefixed "comclientcli" ./comclientcli/run.sh daemon
+    launch_prefixed "comclientcli" "./comclientcli/run.sh daemon" ./comclientcli/run.sh daemon
 fi
 
 if [ "$START_IDEA" = true ]; then
     echo "✨ Launching Idea Forge Studio (Brainstorming Sidecar)..."
-    launch_prefixed "idea-forge" ./idea_generator/run.sh
+    launch_prefixed "idea-forge" "./idea_generator/run.sh" ./idea_generator/run.sh
 fi
 
 echo "🚀 Starting CharGen Engine backend..."
-bun run src/server.ts > >(awk -v tag="[chargenui]" '{ print tag, $0; fflush() }') 2>&1 &
-SERVER_PID=$!
+launch_prefixed "chargenui" "bun run src/server.ts" bun run src/server.ts
+SERVER_PID="${APP_PIDS[-1]}"
 
-# If Native Desktop QML Studio frontend was requested:
-# Wait for the backend engine to initialize, then launch Desktop Studio in foreground
 if [ "$START_DESKTOP_FRONTEND" = true ]; then
     sleep 0.6
     echo "🖥️  Launching Native Desktop Studio (PySide6 / QML Frontend)..."
-    ./desktop/run.sh > >(awk -v tag="[desktop]" '{ print tag, $0; fflush() }') 2>&1 &
-    DESKTOP_PID=$!
-    CHILD_PIDS+=($DESKTOP_PID)
-
-    # Closing the Desktop Studio window terminates the session and stops the backend
-    wait "$DESKTOP_PID"
-    exit 0
+    launch_prefixed "desktop" "./desktop/run.sh" ./desktop/run.sh
 fi
 
-wait "$SERVER_PID"
+# Monitor all launched apps; prompt if any closes
+while [ "${#APP_PIDS[@]}" -gt 0 ]; do
+    sleep 1
+    for i in "${!APP_PIDS[@]}"; do
+        pid="${APP_PIDS[$i]}"
+        [ -z "$pid" ] && continue
+        if ! kill -0 "$pid" 2>/dev/null; then
+            tag="${APP_TAGS[$i]}"
+            cmd="${APP_CMDS[$i]}"
+            echo ""
+            echo "⚠️  [$tag] has exited (PID $pid)."
+            printf "Choose: [R]estart %s, [C]ontinue ignoring, or [Q]uit all apps? (r/c/q): " "$tag"
+            if ! read -r choice < /dev/tty 2>/dev/null; then
+                choice="q"
+            fi
+            case "$choice" in
+                r|R)
+                    echo "🔄 Restarting [$tag]..."
+                    # shellcheck disable=SC2086
+                    $cmd > >(awk -v tag="[$tag]" '{ print tag, $0; fflush() }') 2>&1 &
+                    new_pid=$!
+                    CHILD_PIDS+=("$new_pid")
+                    APP_PIDS[$i]="$new_pid"
+                    ;;
+                c|C)
+                    echo "⏭️  Ignoring [$tag] and continuing..."
+                    APP_PIDS[$i]=""
+                    ;;
+                *)
+                    echo "🛑 Closing all apps..."
+                    exit 0
+                    ;;
+            esac
+        fi
+    done
+done
