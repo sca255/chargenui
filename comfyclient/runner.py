@@ -977,6 +977,14 @@ class JobRunner:
                     raw_params["height"] = p_defs.get("height") or s_data.get("default_height") or 1216
                 if not raw_params.get("checkpoint"):
                     raw_params["checkpoint"] = p_defs.get("checkpoint") or s_data.get("default_checkpoint") or ""
+                if not raw_params.get("sampler") and p_defs.get("sampler"):
+                    raw_params["sampler"] = p_defs["sampler"]
+                if not raw_params.get("scheduler") and p_defs.get("scheduler"):
+                    raw_params["scheduler"] = p_defs["scheduler"]
+                if (not raw_params.get("steps") or int(raw_params.get("steps", 0)) <= 0) and p_defs.get("steps"):
+                    raw_params["steps"] = p_defs["steps"]
+                if (not raw_params.get("cfg") or float(raw_params.get("cfg", 0)) <= 0) and p_defs.get("cfg"):
+                    raw_params["cfg"] = p_defs["cfg"]
                 if use_batch_size:
                     raw_params["batch_size"] = count
 

@@ -275,6 +275,10 @@ ApplicationWindow {
         if (pDef.checkpoint) {
             modelBox.editText = pDef.checkpoint
         }
+        if (pDef.sampler) samplerBox.editText = pDef.sampler
+        if (pDef.scheduler) schedBox.editText = pDef.scheduler
+        if (pDef.steps > 0) stepsBox.value = pDef.steps
+        if (pDef.cfg !== undefined && pDef.cfg > 0) cfgField.text = String(pDef.cfg)
     }
 
     function fillParams(p, purpose) {
@@ -286,14 +290,18 @@ ApplicationWindow {
         var defModel = pDef.checkpoint || root.defaultCheckpoint || ""
         var defW = (pDef.width > 0) ? pDef.width : (root.defaultWidth || 832)
         var defH = (pDef.height > 0) ? pDef.height : (root.defaultHeight || 1216)
+        var defSampler = pDef.sampler || "euler"
+        var defSched = pDef.scheduler || "normal"
+        var defSteps = (pDef.steps > 0) ? pDef.steps : 28
+        var defCfg = (pDef.cfg !== undefined && pDef.cfg > 0) ? pDef.cfg : 7.0
 
         modelBox.editText = p.checkpoint || defModel
         positiveText.text = p.positive || ""
         negativeText.text = p.negative || ""
-        samplerBox.editText = p.sampler || "euler"
-        schedBox.editText = p.scheduler || "normal"
-        stepsBox.value = (p.steps !== undefined && p.steps > 0) ? p.steps : 20
-        cfgField.text = String(p.cfg !== undefined ? p.cfg : 7.0)
+        samplerBox.editText = p.sampler || defSampler
+        schedBox.editText = p.scheduler || defSched
+        stepsBox.value = (p.steps !== undefined && p.steps > 0) ? p.steps : defSteps
+        cfgField.text = String((p.cfg !== undefined && p.cfg > 0) ? p.cfg : defCfg)
         widthBox.value = (p.width !== undefined && p.width > 0) ? p.width : defW
         heightBox.value = (p.height !== undefined && p.height > 0) ? p.height : defH
         seedField.text = String(p.seed !== undefined ? p.seed : -1)
@@ -329,6 +337,7 @@ ApplicationWindow {
         purposeBox.editText = "avatar"
         img2imgSwitch.checked = false
         refImageField.text = ""
+        root.applyPurposeDefaults("avatar")
         root.applyDefaultLoras()
         var defaultWf = (root.defaultWorkflow && Object.keys(root.defaultWorkflow).length)
                         ? root.defaultWorkflow : {}
