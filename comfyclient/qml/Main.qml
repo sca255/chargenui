@@ -1109,13 +1109,13 @@ ApplicationWindow {
         }
 
         contentItem: ScrollView {
+            id: batchEditScroll
             anchors.fill: parent
             clip: true
-            contentWidth: availableWidth
             ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
             ColumnLayout {
-                width: parent.width - 12
+                width: Math.max(200, batchEditScroll.availableWidth - 12)
                 spacing: 12
 
                 // Scope banner + quick selection
