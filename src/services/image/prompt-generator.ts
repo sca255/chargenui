@@ -422,7 +422,11 @@ ${
         ? raw.prompt.trim()
         : typeof raw?.positivePrompt === "string" && raw.positivePrompt.trim()
         ? raw.positivePrompt.trim()
-        : fallbackPrompt(request, targetModel, artStyle, shotType, portraitIntent, imagePurpose);
+        : "";
+
+    if (!generatedPrompt) {
+      throw new Error("LLM returned an empty image prompt.");
+    }
 
     const negativePrompt =
       typeof request.defaultNegativePrompt === "string" && request.defaultNegativePrompt.trim()
@@ -445,28 +449,7 @@ ${
       negativePrompt,
     };
   } catch (err: any) {
-    console.warn("AI image prompt generation failed, using structured algorithmic fallback:", err?.message);
-    const generatedPrompt = fallbackPrompt(request, targetModel, artStyle, shotType, portraitIntent, imagePurpose);
-    const negativePrompt =
-      typeof request.defaultNegativePrompt === "string" && request.defaultNegativePrompt.trim()
-        ? request.defaultNegativePrompt.trim()
-        : DEFAULT_IMAGE_NEGATIVE_PROMPT;
-
-    return {
-      characterId: request.characterId,
-      characterName: charName,
-      imagePurpose,
-      targetModel,
-      artStyle,
-      shotType,
-      portraitIntent,
-      aspectRatio,
-      dimensions,
-      recommendedSettings,
-      prompt: generatedPrompt,
-      positivePrompt: generatedPrompt,
-      negativePrompt,
-    };
+    throw new Error(`AI image prompt generation failed: ${err?.message || err}`);
   }
 }
 

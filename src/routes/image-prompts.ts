@@ -30,9 +30,16 @@ export const imagePromptRoutes: RequestHandler[] = [
     method: "POST",
     path: "/api/image-prompts/generate",
     handler: async (req) => {
-      const body = (await req.json().catch(() => ({})))  as ImagePromptRequest;
-      const result = await generateImagePrompt(body);
-      return Response.json({ result });
+      try {
+        const body = (await req.json().catch(() => ({}))) as ImagePromptRequest;
+        const result = await generateImagePrompt(body);
+        return Response.json({ result });
+      } catch (err: any) {
+        return Response.json(
+          { error: err?.message || "Image prompt generation failed" },
+          { status: 500 }
+        );
+      }
     },
   },
   {
