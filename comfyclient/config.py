@@ -126,14 +126,21 @@ def _normalize_media_entry(entry: Any, queue_path: str) -> Any:
         if fn:
             data_dir = os.path.dirname(os.path.abspath(queue_path))
             repo_dir = os.path.dirname(data_dir)
-            for candidate in (
+            candidates = (
                 os.path.join(data_dir, "outputs", fn),
                 os.path.join(repo_dir, "outputs", fn),
                 os.path.join(repo_dir, "comfyclient", "outputs", fn),
-            ):
+            )
+            matched = None
+            for candidate in candidates:
                 if os.path.exists(candidate):
-                    out["filepath"] = candidate
+                    matched = candidate
                     break
+            if matched:
+                print(f"[comfyclient] Remapped missing filepath: {fp} -> {matched}")
+                out["filepath"] = matched
+            else:
+                print(f"[comfyclient] Could not remap missing media '{fn}' (old={fp}); checked={list(candidates)}")
     return out
 
 
