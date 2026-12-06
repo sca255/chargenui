@@ -1915,7 +1915,7 @@ ApplicationWindow {
                 }
                 Label { text: "Presets:"; color: root.muted }
                 Button {
-                    text: "Dynamic LoRA Slots"
+                    text: "Power Lora (rgthree)"
                     flat: true
                     font.pixelSize: 11
                     onClicked: {
