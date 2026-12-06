@@ -132,7 +132,7 @@ class PromptQueue:
                     raw_text = f.read()
                 data = json.loads(raw_text) if raw_text.strip() else []
                 raw_items = data if isinstance(data, list) else []
-                self._items = [self._normalize(it) for it in raw_items]
+                self._items = [self._normalize(it, queue_path=self.path) for it in raw_items]
                 self._mtime = os.path.getmtime(self.path)
                 # Auto-migrate old queue files containing base64 data:image/ blobs to AVIF files
                 if "data:image/" in raw_text:
@@ -177,7 +177,7 @@ class PromptQueue:
         for raw in raw_items:
             k = raw.get("id") or raw.get("name")
             old = runtime_by_id.get(k) or {}
-            merged.append(self._normalize(raw, old=old))
+            merged.append(self._normalize(raw, old=old, queue_path=self.path))
 
         self._items = merged
         self._mtime = current_mtime
@@ -203,7 +203,8 @@ class PromptQueue:
             raise
 
     @staticmethod
-    def _normalize(item: Dict[str, Any], old: Optional[Dict[str, Any]] = None, name: Optional[str] = None) -> Dict[str, Any]:
+    def _normalize(item: Dict[str, Any], old: Optional[Dict[str, Any]] = None, name: Optional[str] = None, queue_path: Optional[str] = None) -> Dict[str, Any]:
+        q_path = queue_path or PromptQueue.DEFAULT_PATH
         old = old or {}
         item_id = item.get("id") or old.get("id") or f"ipq_{int(time.time()*1000)}_{random.randint(100, 999)}"
         char_name = item.get("characterName") or old.get("characterName") or ""
@@ -279,9 +280,9 @@ class PromptQueue:
 
         for k in ("avatarDataUrl", "greetingDataUrl", "greetingBgDataUrl", "greetingIndex", "createdAt"):
             if k in item:
-                out[k] = _externalize_data_url(item[k], self.path) if k.endswith("DataUrl") else item[k]
+                out[k] = _externalize_data_url(item[k], q_path) if k.endswith("DataUrl") else item[k]
             elif k in old:
-                out[k] = _externalize_data_url(old[k], self.path) if k.endswith("DataUrl") else old[k]
+                out[k] = _externalize_data_url(old[k], q_path) if k.endswith("DataUrl") else old[k]
 
         for k in RUNTIME_KEYS:
             if k in item:
@@ -413,7 +414,7 @@ class PromptQueue:
     def add(self, item: Dict[str, Any]) -> Dict[str, Any]:
         with self._lock:
             self._check_reload()
-            new_item = self._normalize(item)
+            new_item = self._normalize(item, queue_path=self.path)
             self._items.append(new_item)
             self.save()
             return copy.deepcopy(new_item)
@@ -440,7 +441,7 @@ class PromptQueue:
             if target_idx != -1:
                 old = self._items[target_idx]
                 target_name = item.get("name") or old.get("name")
-                self._items[target_idx] = self._normalize(item, old=old, name=target_name)
+                self._items[target_idx] = self._normalize(item, old=old, name=target_name, queue_path=self.path)
                 self.save()
                 return copy.deepcopy(self._items[target_idx])
 
@@ -577,7 +578,7 @@ class PromptQueue:
                         item_copy["completed"] = False
 
                 item_copy["params"] = params
-                normalized = self._normalize(item_copy, old=it, name=it.get("name"))
+                normalized = self._normalize(item_copy, old=it, name=it.get("name"), queue_path=self.path)
                 self._items[idx] = normalized
                 updated_items.append(copy.deepcopy(normalized))
 
