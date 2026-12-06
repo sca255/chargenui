@@ -296,7 +296,6 @@ ApplicationWindow {
         widthBox.value = (p.width !== undefined && p.width > 0) ? p.width : defW
         heightBox.value = (p.height !== undefined && p.height > 0) ? p.height : defH
         seedField.text = String(p.seed !== undefined ? p.seed : -1)
-        zodaToggle.checked = (p.zoda_plus !== undefined) ? !!p.zoda_plus : true
     }
 
     function collectParams() {
@@ -315,7 +314,6 @@ ApplicationWindow {
             width: widthBox.value,
             height: heightBox.value,
             seed: isNaN(seed) ? -1 : seed,
-            zoda_plus: zodaToggle.checked,
             lora: loras
         }
     }
@@ -2316,17 +2314,6 @@ ApplicationWindow {
                                     ToolTip.text: "Reload models from ComfyUI"
                                     onClicked: root.loadModels()
                                 }
-                            }
-
-                            // ZodaPlus LoRA Toggle (Node 45)
-                            RowLayout {
-                                Layout.fillWidth: true
-                                Switch {
-                                    id: zodaToggle
-                                    text: "ZodaPlus LoRA (Node 45)"
-                                    checked: true
-                                }
-                                Item { Layout.fillWidth: true }
                             }
 
                             // Prompts
