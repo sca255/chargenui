@@ -109,26 +109,30 @@ cleanup() {
 trap cleanup SIGINT SIGTERM EXIT
 
 # Start requested companion sidecars first
+launch_prefixed() {
+    local tag="$1"
+    shift
+    "$@" > >(awk -v tag="[$tag]" '{ print tag, $0; fflush() }') 2>&1 &
+    CHILD_PIDS+=($!)
+}
+
 if [ "$START_COMFY_GUI" = true ]; then
     echo "🎨 Launching ComfyClient GUI (Diffusion Sidecar)..."
-    ./comfyclient/run.sh > /dev/null 2>&1 &
-    CHILD_PIDS+=($!)
+    launch_prefixed "comfyclient" ./comfyclient/run.sh
 fi
 
 if [ "$START_COMFY_CLI" = true ]; then
     echo "⚡ Launching ComClientCLI daemon (Diffusion Sidecar)..."
-    ./comclientcli/run.sh daemon > /dev/null 2>&1 &
-    CHILD_PIDS+=($!)
+    launch_prefixed "comclientcli" ./comclientcli/run.sh daemon
 fi
 
 if [ "$START_IDEA" = true ]; then
     echo "✨ Launching Idea Forge Studio (Brainstorming Sidecar)..."
-    ./idea_generator/run.sh > /dev/null 2>&1 &
-    CHILD_PIDS+=($!)
+    launch_prefixed "idea-forge" ./idea_generator/run.sh
 fi
 
 echo "🚀 Starting CharGen Engine backend..."
-bun run src/server.ts &
+bun run src/server.ts > >(awk -v tag="[chargenui]" '{ print tag, $0; fflush() }') 2>&1 &
 SERVER_PID=$!
 
 # If Native Desktop QML Studio frontend was requested:
@@ -136,7 +140,7 @@ SERVER_PID=$!
 if [ "$START_DESKTOP_FRONTEND" = true ]; then
     sleep 0.6
     echo "🖥️  Launching Native Desktop Studio (PySide6 / QML Frontend)..."
-    ./desktop/run.sh &
+    ./desktop/run.sh > >(awk -v tag="[desktop]" '{ print tag, $0; fflush() }') 2>&1 &
     DESKTOP_PID=$!
     CHILD_PIDS+=($DESKTOP_PID)
 
