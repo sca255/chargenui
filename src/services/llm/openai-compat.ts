@@ -59,6 +59,7 @@ export async function callOpenAICompat(
 
   if (config.disableReasoning !== false && (config.type !== "openai" || baseUrl.includes("localhost") || baseUrl.includes("127.0.0.1"))) {
     body.chat_template_kwargs = { enable_thinking: false };
+    body.reasoning_budget = 0;
   }
 
   // 30 minute timeout (1,800,000 ms) via lower-level streaming HTTP request with TCP keep-alive
