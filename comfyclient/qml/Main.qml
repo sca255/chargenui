@@ -763,9 +763,6 @@ ApplicationWindow {
         if (!defs || defs.length === 0) {
             root.powerLoraRows = []
             loraField.text = ""
-        img2imgSwitch.checked = false
-        refImageField.text = ""
-        root.applyDefaultLoras()
             return
         }
         var rows = []

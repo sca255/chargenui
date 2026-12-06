@@ -129,10 +129,14 @@ class PromptQueue:
         if os.path.exists(self.path):
             try:
                 with open(self.path, "r", encoding="utf-8") as f:
-                    data = json.load(f)
+                    raw_text = f.read()
+                data = json.loads(raw_text) if raw_text.strip() else []
                 raw_items = data if isinstance(data, list) else []
                 self._items = [self._normalize(it) for it in raw_items]
                 self._mtime = os.path.getmtime(self.path)
+                # Auto-migrate old queue files containing base64 data:image/ blobs to AVIF files
+                if "data:image/" in raw_text:
+                    self.save()
             except Exception:
                 self._items = []
         else:
