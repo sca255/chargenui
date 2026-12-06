@@ -2727,6 +2727,7 @@ ApplicationWindow {
                             RowLayout {
                                 Layout.fillWidth: true
                                 spacing: 6
+                                visible: false
                                 TextField {
                                     id: loraField
                                     Layout.fillWidth: true
