@@ -944,15 +944,28 @@ ApplicationWindow {
         title: "Batch Edit Prompts"
         modal: true
         anchors.centerIn: Overlay.overlay
-        width: 600
+        width: Math.min(parent.width - 40, 680)
+        height: Math.min(parent.height - 60, 640)
         standardButtons: Dialog.Apply | Dialog.Cancel
 
-        property string batchLoraAction: "append"
+        property var batchLoraRows: []
+        property int batchLoraEditIndex: -1
+
+        function batchLoraSpecs() {
+            var parts = []
+            for (var i = 0; i < batchLoraRows.length; i++) {
+                var r = batchLoraRows[i]
+                if (r && r.lora && r.lora.trim().length > 0) {
+                    var st = (typeof r.strength === "number") ? r.strength.toFixed(2) : "1.00"
+                    parts.push(r.lora.trim() + ":" + st)
+                }
+            }
+            return parts
+        }
 
         function performBatchEdit() {
             var targetIds = root.getSelectedBatchIds()
             if (targetIds.length === 0) {
-                // If none explicitly ticked, default to all prompts in queue
                 for (var i = 0; i < root.allItems.length; i++) {
                     var it = root.allItems[i]
                     var tid = it.id || it.name
@@ -966,11 +979,26 @@ ApplicationWindow {
             }
 
             var updates = {}
+            var action = "append"
+            if (batchLoraActionBox.currentIndex === 1) action = "replace"
+            else if (batchLoraActionBox.currentIndex === 2) action = "remove"
+            else if (batchLoraActionBox.currentIndex === 3) action = "clear"
 
-            // LoRA
-            var loraVal = batchLoraInput.text.trim()
-            if (loraVal.length > 0) {
-                updates["lora"] = loraVal
+            if (action === "clear") {
+                updates["lora"] = []
+                action = "replace"
+            } else {
+                var loraSpecs = batchLoraSpecs()
+                if (loraSpecs.length > 0) {
+                    updates["lora"] = loraSpecs
+                }
+            }
+
+            // Saved Workflow
+            if (batchWorkflowBox.currentIndex > 0) {
+                var wfName = batchWorkflowBox.currentText
+                var wfObj = (root.savedWorkflows || {})[wfName]
+                if (wfObj) updates["workflow"] = wfObj
             }
 
             // Checkpoint
@@ -997,14 +1025,21 @@ ApplicationWindow {
             }
 
             // Aspect ratio & resolution
-            if (batchAspectBox.currentIndex === 1) { // 2:3 Card Portrait
+            if (batchAspectBox.currentIndex === 1) {
                 updates["width"] = 832; updates["height"] = 1216; updates["aspect_ratio"] = "2:3"
-            } else if (batchAspectBox.currentIndex === 2) { // 1:1 Square
+            } else if (batchAspectBox.currentIndex === 2) {
                 updates["width"] = 1024; updates["height"] = 1024; updates["aspect_ratio"] = "1:1"
-            } else if (batchAspectBox.currentIndex === 3) { // 16:9 Landscape
+            } else if (batchAspectBox.currentIndex === 3) {
                 updates["width"] = 1216; updates["height"] = 832; updates["aspect_ratio"] = "16:9"
-            } else if (batchAspectBox.currentIndex === 4) { // 9:16 Full Height
+            } else if (batchAspectBox.currentIndex === 4) {
                 updates["width"] = 768; updates["height"] = 1344; updates["aspect_ratio"] = "9:16"
+            }
+
+            // img2img
+            if (batchImg2ImgBox.currentIndex === 1) updates["img2img"] = true
+            else if (batchImg2ImgBox.currentIndex === 2) updates["img2img"] = false
+            if (batchRefImageInput.text.trim().length > 0) {
+                updates["ref_image"] = batchRefImageInput.text.trim()
             }
 
             // Prompt tags
@@ -1013,6 +1048,9 @@ ApplicationWindow {
             }
             if (batchPosSuffixInput.text.trim().length > 0) {
                 updates["positive_suffix"] = batchPosSuffixInput.text.trim()
+            }
+            if (batchNegReplaceInput.text.trim().length > 0) {
+                updates["negative_replace"] = batchNegReplaceInput.text.trim()
             }
             if (batchNegPrefixInput.text.trim().length > 0) {
                 updates["negative_prefix"] = batchNegPrefixInput.text.trim()
@@ -1031,10 +1069,6 @@ ApplicationWindow {
                 batchEditDialog.close()
                 return
             }
-
-            var action = "append"
-            if (batchLoraActionBox.currentIndex === 1) action = "replace"
-            else if (batchLoraActionBox.currentIndex === 2) action = "remove"
 
             root.rpc("batch_edit", {
                 ids: targetIds,
@@ -1055,62 +1089,113 @@ ApplicationWindow {
         onAccepted: performBatchEdit()
 
         onOpened: {
-            batchLoraInput.text = ""
+            batchLoraRows = []
             batchLoraActionBox.currentIndex = 0
+            batchWorkflowBox.currentIndex = 0
             batchCheckpointBox.currentIndex = 0
             batchSamplerBox.currentIndex = 0
             batchSchedBox.currentIndex = 0
             batchStepsInput.text = ""
             batchCfgInput.text = ""
             batchAspectBox.currentIndex = 0
+            batchImg2ImgBox.currentIndex = 0
+            batchRefImageInput.text = ""
             batchPosPrefixInput.text = ""
             batchPosSuffixInput.text = ""
+            batchNegReplaceInput.text = ""
             batchNegPrefixInput.text = ""
             batchNegSuffixInput.text = ""
             batchResetStatusCheck.checked = false
         }
 
         contentItem: ScrollView {
+            anchors.fill: parent
             clip: true
-            contentWidth: -1
-            implicitHeight: 460
+            contentWidth: availableWidth
+            ScrollBar.vertical.policy: ScrollBar.AsNeeded
 
             ColumnLayout {
-                width: parent.width
+                width: parent.width - 12
                 spacing: 12
 
-                // Scope banner
+                // Scope banner + quick selection
                 Rectangle {
                     Layout.fillWidth: true
-                    height: 38
-                    radius: 4
+                    implicitHeight: scopeCol.implicitHeight + 14
+                    radius: 6
                     color: root.panelAlt
                     border.color: root.line
-                    RowLayout {
-                        anchors.fill: parent
+                    ColumnLayout {
+                        id: scopeCol
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.top: parent.top
                         anchors.margins: 8
-                        Label {
-                            text: root.batchSelectedCount > 0
-                                  ? ("🎯 Targeting " + root.batchSelectedCount + " checked prompt" + (root.batchSelectedCount === 1 ? "" : "s"))
-                                  : ("🎯 Targeting ALL (" + root.allItems.length + ") prompts in queue")
-                            font.bold: true
-                            color: root.accent || "#7c9cff"
+                        spacing: 6
+                        RowLayout {
+                            Layout.fillWidth: true
+                            Label {
+                                text: root.batchSelectedCount > 0
+                                      ? ("🎯 Targeting " + root.batchSelectedCount + " checked prompt" + (root.batchSelectedCount === 1 ? "" : "s"))
+                                      : ("🎯 Targeting ALL (" + root.allItems.length + ") prompts in queue")
+                                font.bold: true
+                                color: root.accent || "#7c9cff"
+                            }
+                            Item { Layout.fillWidth: true }
+                            Label {
+                                text: "(Empty fields remain unchanged)"
+                                font.pixelSize: 11
+                                color: root.muted
+                            }
                         }
-                        Item { Layout.fillWidth: true }
-                        Label {
-                            text: "(Empty fields below will NOT be touched)"
-                            font.pixelSize: 11
-                            color: root.muted
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 6
+                            Label { text: "Quick Select:"; color: root.muted; font.pixelSize: 11 }
+                            Button {
+                                text: "Queued / Failed"
+                                flat: true; font.pixelSize: 11
+                                onClicked: {
+                                    var m = {}
+                                    for (var i = 0; i < root.allItems.length; i++) {
+                                        var it = root.allItems[i]
+                                        if (it.status !== "done") m[it.id || it.name] = true
+                                    }
+                                    root.batchSelectedIds = m
+                                    root.updateBatchCount()
+                                }
+                            }
+                            Button {
+                                text: "All"
+                                flat: true; font.pixelSize: 11
+                                onClicked: {
+                                    var m = {}
+                                    for (var i = 0; i < root.allItems.length; i++) {
+                                        m[root.allItems[i].id || root.allItems[i].name] = true
+                                    }
+                                    root.batchSelectedIds = m
+                                    root.updateBatchCount()
+                                }
+                            }
+                            Button {
+                                text: "Clear"
+                                flat: true; font.pixelSize: 11
+                                onClicked: {
+                                    root.batchSelectedIds = {}
+                                    root.updateBatchCount()
+                                }
+                            }
+                            Item { Layout.fillWidth: true }
                         }
                     }
                 }
 
-                // Section 1: LoRA Batch Operations
+                // Section 1: LoRA Loader Batch Operations (no raw text box)
                 GroupBox {
-                    title: "✦ LoRA Modification"
+                    title: "✦ LoRA Loader"
                     Layout.fillWidth: true
                     ColumnLayout {
-                        anchors.fill: parent
+                        width: parent.width
                         spacing: 8
 
                         RowLayout {
@@ -1119,30 +1204,108 @@ ApplicationWindow {
                             Label { text: "Action:"; color: root.muted; font.bold: true }
                             ComboBox {
                                 id: batchLoraActionBox
-                                Layout.preferredWidth: 200
-                                model: ["Append / Update weights", "Replace entire LoRA list", "Remove matching LoRA(s)"]
+                                Layout.fillWidth: true
+                                model: [
+                                    "Append / Update weights",
+                                    "Replace entire LoRA list",
+                                    "Remove matching LoRA(s)",
+                                    "Clear ALL LoRAs from targets"
+                                ]
                             }
-                            Item { Layout.fillWidth: true }
-                            ToolButton {
-                                text: "+ Pick LoRA"
-                                font.bold: true
-                                visible: root.loras && root.loras.length > 0
-                                onClicked: batchLoraPickerPopup.open()
+                            Button {
+                                text: "+ Add Lora"
+                                enabled: batchLoraActionBox.currentIndex !== 3
+                                onClicked: {
+                                    if (root.loras && root.loras.length > 0) {
+                                        batchEditDialog.batchLoraEditIndex = -1
+                                        batchLoraPickerPopup.open()
+                                    }
+                                }
                             }
                         }
 
-                        TextField {
-                            id: batchLoraInput
-                            Layout.fillWidth: true
-                            placeholderText: "e.g. MatureFemaleSliderAnima:1.2, detailed_eyes:0.8"
-                            color: "#ffffff"
-                            selectByMouse: true
+                        Repeater {
+                            model: batchEditDialog.batchLoraRows
+                            delegate: Rectangle {
+                                Layout.fillWidth: true
+                                height: 28
+                                radius: 14
+                                color: "#2e2e33"
+                                border.color: "#45454d"
+                                border.width: 1
+
+                                RowLayout {
+                                    anchors.fill: parent
+                                    anchors.leftMargin: 10
+                                    anchors.rightMargin: 6
+                                    spacing: 6
+
+                                    Label {
+                                        Layout.fillWidth: true
+                                        text: modelData.lora || "Select LoRA..."
+                                        color: "#f4f4f5"
+                                        font.pixelSize: 11
+                                        elide: Text.ElideRight
+                                        MouseArea {
+                                            anchors.fill: parent
+                                            cursorShape: Qt.PointingHandCursor
+                                            onClicked: {
+                                                batchEditDialog.batchLoraEditIndex = index
+                                                batchLoraPickerPopup.open()
+                                            }
+                                        }
+                                    }
+
+                                    ToolButton {
+                                        text: "◀"
+                                        font.pixelSize: 10
+                                        implicitWidth: 20; implicitHeight: 22
+                                        onClicked: {
+                                            var next = batchEditDialog.batchLoraRows.slice()
+                                            var r = Object.assign({}, next[index])
+                                            r.strength = Math.round(((r.strength || 1.0) - 0.1) * 100) / 100
+                                            next[index] = r
+                                            batchEditDialog.batchLoraRows = next
+                                        }
+                                    }
+                                    Label {
+                                        text: (typeof modelData.strength === "number" ? modelData.strength : 1.0).toFixed(2)
+                                        color: "#e4e4e7"
+                                        font.pixelSize: 11
+                                        font.family: "monospace"
+                                        horizontalAlignment: Text.AlignHCenter
+                                        Layout.preferredWidth: 40
+                                    }
+                                    ToolButton {
+                                        text: "▶"
+                                        font.pixelSize: 10
+                                        implicitWidth: 20; implicitHeight: 22
+                                        onClicked: {
+                                            var next = batchEditDialog.batchLoraRows.slice()
+                                            var r = Object.assign({}, next[index])
+                                            r.strength = Math.round(((r.strength || 1.0) + 0.1) * 100) / 100
+                                            next[index] = r
+                                            batchEditDialog.batchLoraRows = next
+                                        }
+                                    }
+                                    ToolButton {
+                                        text: "✕"
+                                        font.pixelSize: 10
+                                        implicitWidth: 20; implicitHeight: 22
+                                        onClicked: {
+                                            var next = batchEditDialog.batchLoraRows.slice()
+                                            next.splice(index, 1)
+                                            batchEditDialog.batchLoraRows = next
+                                        }
+                                    }
+                                }
+                            }
                         }
 
                         Popup {
                             id: batchLoraPickerPopup
-                            y: batchLoraInput.y + batchLoraInput.height + 2
-                            width: Math.max(batchLoraInput.width, 340)
+                            y: 36
+                            width: Math.max(parent.width, 360)
                             height: 240
                             padding: 8
                             closePolicy: Popup.CloseOnEscape | Popup.CloseOnPressOutside
@@ -1180,9 +1343,16 @@ ApplicationWindow {
                                             verticalAlignment: Text.AlignVCenter
                                         }
                                         onClicked: {
-                                            var cur = batchLoraInput.text.trim()
-                                            if (cur) batchLoraInput.text = cur + ", " + modelData + ":1.0"
-                                            else batchLoraInput.text = modelData + ":1.0"
+                                            var next = batchEditDialog.batchLoraRows.slice()
+                                            if (batchEditDialog.batchLoraEditIndex >= 0 && batchEditDialog.batchLoraEditIndex < next.length) {
+                                                var r = Object.assign({}, next[batchEditDialog.batchLoraEditIndex])
+                                                r.lora = modelData
+                                                next[batchEditDialog.batchLoraEditIndex] = r
+                                            } else {
+                                                next.push({ lora: modelData, strength: 1.0 })
+                                            }
+                                            batchEditDialog.batchLoraRows = next
+                                            batchLoraSearchField.text = ""
                                             batchLoraPickerPopup.close()
                                         }
                                     }
@@ -1192,15 +1362,39 @@ ApplicationWindow {
                     }
                 }
 
-                // Section 2: Model & Sampling Parameters
+                // Section 2: Workflow, Model & Sampling Parameters
                 GroupBox {
-                    title: "⚙ Checkpoint & Sampling"
+                    title: "⚙ Workflow, Checkpoint & Sampling"
                     Layout.fillWidth: true
                     GridLayout {
+                        width: parent.width
                         columns: 4
                         columnSpacing: 10
                         rowSpacing: 8
-                        Layout.fillWidth: parent.width
+
+                        Label { text: "Workflow:"; color: root.muted }
+                        ComboBox {
+                            id: batchWorkflowBox
+                            Layout.fillWidth: true
+                            model: ["(Leave unchanged)"].concat(Object.keys(root.savedWorkflows || {}).sort())
+                        }
+
+                        Label { text: "img2img:"; color: root.muted }
+                        ComboBox {
+                            id: batchImg2ImgBox
+                            Layout.fillWidth: true
+                            model: ["(Leave unchanged)", "Enable img2img", "Disable img2img"]
+                        }
+
+                        Label { text: "Ref Image:"; color: root.muted }
+                        TextField {
+                            id: batchRefImageInput
+                            Layout.columnSpan: 3
+                            Layout.fillWidth: true
+                            placeholderText: "(Optional) Reference image path for img2img..."
+                            color: "#ffffff"
+                            selectByMouse: true
+                        }
 
                         Label { text: "Checkpoint:"; color: root.muted }
                         ComboBox {
@@ -1256,12 +1450,12 @@ ApplicationWindow {
                     }
                 }
 
-                // Section 3: Prompt Text Appending / Prepends
+                // Section 3: Prompt Text Modifiers
                 GroupBox {
                     title: "✍ Positive & Negative Prompt Modifiers"
                     Layout.fillWidth: true
                     ColumnLayout {
-                        anchors.fill: parent
+                        width: parent.width
                         spacing: 8
 
                         RowLayout {
@@ -1271,7 +1465,7 @@ ApplicationWindow {
                             TextField {
                                 id: batchPosPrefixInput
                                 Layout.fillWidth: true
-                                placeholderText: "Tags added to the beginning of positive prompt (e.g. masterpiece, highly detailed)"
+                                placeholderText: "Tags added to the beginning of positive prompt"
                                 color: "#ffffff"
                             }
                         }
@@ -1283,7 +1477,19 @@ ApplicationWindow {
                             TextField {
                                 id: batchPosSuffixInput
                                 Layout.fillWidth: true
-                                placeholderText: "Tags added to the end of positive prompt (e.g. moody volumetric lighting)"
+                                placeholderText: "Tags added to the end of positive prompt"
+                                color: "#ffffff"
+                            }
+                        }
+
+                        RowLayout {
+                            Layout.fillWidth: true
+                            spacing: 8
+                            Label { text: "Replace Negative:"; color: root.muted; Layout.preferredWidth: 130 }
+                            TextField {
+                                id: batchNegReplaceInput
+                                Layout.fillWidth: true
+                                placeholderText: "Replace entire negative prompt (leave empty to keep)"
                                 color: "#ffffff"
                             }
                         }
@@ -1307,7 +1513,7 @@ ApplicationWindow {
                             TextField {
                                 id: batchNegSuffixInput
                                 Layout.fillWidth: true
-                                placeholderText: "Tags added to negative prompt (e.g. worst quality, blurry, text, watermark)"
+                                placeholderText: "Tags added to the end of negative prompt"
                                 color: "#ffffff"
                             }
                         }
@@ -1317,7 +1523,7 @@ ApplicationWindow {
                 // Section 4: Re-run status
                 CheckBox {
                     id: batchResetStatusCheck
-                    text: "Reset status to 'pending' (allows completed prompts to run again with 'Run all')"
+                    text: "Reset status to 'pending' (allows completed/failed prompts to run again with 'Run all')"
                     checked: false
                 }
             }

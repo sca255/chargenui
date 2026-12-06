@@ -598,13 +598,23 @@ class PromptQueue:
                     cur_pos = str(params.get("positive") or "")
                     params["positive"] = f"{cur_pos}, {updates['positive_suffix'].strip()}".strip().strip(",")
 
-                # 7. Handle Negative Prompt additions
+                # 7. Handle Negative Prompt additions / replace
+                if "negative_replace" in updates and updates["negative_replace"] is not None:
+                    params["negative"] = str(updates["negative_replace"]).strip()
                 if "negative_prefix" in updates and updates["negative_prefix"]:
                     cur_neg = str(params.get("negative") or "")
                     params["negative"] = f"{updates['negative_prefix'].strip()}, {cur_neg}".strip().strip(",")
                 if "negative_suffix" in updates and updates["negative_suffix"]:
                     cur_neg = str(params.get("negative") or "")
                     params["negative"] = f"{cur_neg}, {updates['negative_suffix'].strip()}".strip().strip(",")
+
+                # 7b. Handle Workflow & img2img
+                if "workflow" in updates and isinstance(updates["workflow"], dict):
+                    item_copy["workflow"] = copy.deepcopy(updates["workflow"])
+                if "img2img" in updates and updates["img2img"] is not None:
+                    params["img2img"] = bool(updates["img2img"])
+                if "ref_image" in updates and updates["ref_image"] is not None:
+                    params["ref_image"] = str(updates["ref_image"]).strip()
 
                 # 8. Handle Status Reset (e.g. mark done -> pending to re-run)
                 if "status" in updates and updates["status"]:
