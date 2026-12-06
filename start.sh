@@ -83,7 +83,13 @@ echo "=========================================================="
 echo "  🔮 CHARGEN HARNESS: Uncensored RP & Vision Forge"
 echo "=========================================================="
 
-# 4. Source shared hotkey & fuzzy matcher
+# 4. Auto-rebuild frontend bundle/HTML if missing or out-of-date
+if [ ! -f "$DIR/src/public/dist/bundle.js" ] || [ -n "$(find "$DIR/src/public/js" "$DIR/src/public/partials" -newer "$DIR/src/public/dist/bundle.js" -print -quit 2>/dev/null)" ]; then
+    echo "🔨 Rebuilding frontend (index.html & dist/bundle.js)..."
+    bun run build
+fi
+
+# 5. Source shared hotkey & fuzzy matcher
 # shellcheck source=scripts/launcher_keys.sh
 source "$DIR/scripts/launcher_keys.sh"
 setup_launcher_tty
