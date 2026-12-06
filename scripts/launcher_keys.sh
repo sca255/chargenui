@@ -28,6 +28,7 @@ read_launcher_key() {
     case "$code" in
         17) echo "CTRL_Q"; return 0 ;;   # Ctrl+Q (0x11)
         18) echo "CTRL_R"; return 0 ;;   # Ctrl+R (0x12)
+        19) echo "CTRL_S"; return 0 ;;   # Ctrl+S (0x13)
         1)  echo "CTRL_A"; return 0 ;;   # Ctrl+A (0x01)
         81) echo "CTRL_SHIFT_Q"; return 0 ;; # 'Q'
         82) echo "CTRL_SHIFT_R"; return 0 ;; # 'R'

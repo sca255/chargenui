@@ -60,7 +60,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 echo "✓ Launching Native Desktop Studio..."
-echo "⌨️  Hotkeys: Ctrl+Q (stop server+prompt) | Ctrl+R (restart server) | Ctrl+A (restart all) | Ctrl+Shift+Q/Q (quit all) | Ctrl+Shift+R/R (fuzzy restart)"
+echo "⌨️  Hotkeys: Ctrl+Q (stop server+prompt) | Ctrl+R (restart server) | Ctrl+S (start ignored) | Ctrl+A (restart all) | Ctrl+Shift+Q/Q (quit all) | Ctrl+Shift+R/R (fuzzy restart)"
 
 export QT_QUICK_CONTROLS_STYLE="${QT_QUICK_CONTROLS_STYLE:-Basic}"
 python3 "$SCRIPT_DIR/app.py" "$@" > >(awk -v tag="[desktop]" '{ print tag, $0; fflush() }') 2>&1 &
@@ -108,6 +108,20 @@ while true; do
             ;;
         CTRL_R)
             restart_backend
+            ;;
+        CTRL_S)
+            started_any=false
+            if [ -z "$AUTO_BACKEND_PID" ]; then
+                restart_backend
+                started_any=true
+            fi
+            if [ -z "$DESKTOP_PID" ]; then
+                restart_desktop
+                started_any=true
+            fi
+            if [ "$started_any" = false ]; then
+                echo "ℹ️  All apps are already running."
+            fi
             ;;
         CTRL_A)
             echo ""

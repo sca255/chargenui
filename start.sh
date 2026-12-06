@@ -108,7 +108,7 @@ cleanup() {
 }
 trap cleanup SIGINT SIGTERM EXIT
 
-echo "⌨️  Hotkeys: Ctrl+Q (stop server+prompt) | Ctrl+R (restart server) | Ctrl+A (restart all) | Ctrl+Shift+Q/Q (quit all) | Ctrl+Shift+R/R (fuzzy restart)"
+echo "⌨️  Hotkeys: Ctrl+Q (stop server+prompt) | Ctrl+R (restart server) | Ctrl+S (start ignored) | Ctrl+A (restart all) | Ctrl+Shift+Q/Q (quit all) | Ctrl+Shift+R/R (fuzzy restart)"
 
 # Start requested companion sidecars first
 APP_TAGS=()
@@ -206,6 +206,38 @@ while [ "${#APP_PIDS[@]}" -gt 0 ]; do
         CTRL_R)
             srv_idx="$(find_app_index "chargenui" || true)"
             [ -n "$srv_idx" ] && restart_app_by_index "$srv_idx"
+            ;;
+        CTRL_S)
+            stopped_tags=()
+            stopped_idxs=()
+            for idx in "${!APP_TAGS[@]}"; do
+                if [ -z "${APP_PIDS[$idx]}" ]; then
+                    stopped_tags+=("${APP_TAGS[$idx]}")
+                    stopped_idxs+=("$idx")
+                fi
+            done
+            if [ "${#stopped_tags[@]}" -eq 0 ]; then
+                echo "ℹ️  All apps are already running."
+            elif [ "${#stopped_tags[@]}" -eq 1 ]; then
+                restart_app_by_index "${stopped_idxs[0]}"
+            else
+                echo ""
+                printf "▶️  Start which stopped/ignored app (%s, or 'all')? " "${stopped_tags[*]}"
+                read -r query < /dev/tty 2>/dev/null || query=""
+                if [ "$query" = "all" ] || [ "$query" = "ALL" ]; then
+                    for sidx in "${stopped_idxs[@]}"; do
+                        restart_app_by_index "$sidx"
+                    done
+                else
+                    matched="$(fuzzy_match_app "$query" "${stopped_tags[@]}" || true)"
+                    if [ -n "$matched" ]; then
+                        m_idx="$(find_app_index "$matched" || true)"
+                        [ -n "$m_idx" ] && restart_app_by_index "$m_idx"
+                    else
+                        echo "❌ No stopped app matched '$query'."
+                    fi
+                fi
+            fi
             ;;
         CTRL_A)
             echo ""
