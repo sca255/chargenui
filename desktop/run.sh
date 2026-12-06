@@ -35,13 +35,17 @@ AUTO_BACKEND_PID=""
 if ! command -v curl &>/dev/null || ! curl -s http://localhost:3333/api/health &>/dev/null; then
     if command -v bun &>/dev/null; then
         echo "⚡ Backend engine is not running on :3333. Auto-starting Bun backend..."
-        bun run src/server.ts > /dev/null 2>&1 &
+        bun run src/server.ts > >(awk -v tag="[chargenui]" '{ print tag, $0; fflush() }') 2>&1 &
         AUTO_BACKEND_PID=$!
         sleep 0.8
     fi
 fi
 
+DESKTOP_PID=""
 cleanup() {
+    if [ -n "$DESKTOP_PID" ] && kill -0 "$DESKTOP_PID" 2>/dev/null; then
+        kill "$DESKTOP_PID" 2>/dev/null || true
+    fi
     if [ -n "$AUTO_BACKEND_PID" ] && kill -0 "$AUTO_BACKEND_PID" 2>/dev/null; then
         echo ""
         echo "🛑 Stopping auto-started backend engine..."
@@ -53,4 +57,59 @@ trap cleanup EXIT INT TERM
 echo "✓ Launching Native Desktop Studio..."
 
 export QT_QUICK_CONTROLS_STYLE="${QT_QUICK_CONTROLS_STYLE:-Basic}"
-python3 "$SCRIPT_DIR/app.py" "$@"
+python3 "$SCRIPT_DIR/app.py" "$@" > >(awk -v tag="[desktop]" '{ print tag, $0; fflush() }') 2>&1 &
+DESKTOP_PID=$!
+
+while true; do
+    sleep 1
+    if [ -n "$DESKTOP_PID" ] && ! kill -0 "$DESKTOP_PID" 2>/dev/null; then
+        if [ -z "$AUTO_BACKEND_PID" ]; then
+            exit 0
+        fi
+        echo ""
+        echo "⚠️  [desktop] has exited (PID $DESKTOP_PID)."
+        printf "Choose: [R]estart desktop, [C]ontinue ignoring, or [Q]uit all apps? (r/c/q): "
+        if ! read -r choice < /dev/tty 2>/dev/null; then
+            choice="q"
+        fi
+        case "$choice" in
+            r|R)
+                echo "🔄 Restarting [desktop]..."
+                python3 "$SCRIPT_DIR/app.py" "$@" > >(awk -v tag="[desktop]" '{ print tag, $0; fflush() }') 2>&1 &
+                DESKTOP_PID=$!
+                ;;
+            c|C)
+                echo "⏭️  Ignoring [desktop] and continuing..."
+                DESKTOP_PID=""
+                ;;
+            *)
+                echo "🛑 Closing all apps..."
+                exit 0
+                ;;
+        esac
+    fi
+    if [ -n "$AUTO_BACKEND_PID" ] && ! kill -0 "$AUTO_BACKEND_PID" 2>/dev/null; then
+        echo ""
+        echo "⚠️  [chargenui] has exited (PID $AUTO_BACKEND_PID)."
+        printf "Choose: [R]estart chargenui, [C]ontinue ignoring, or [Q]uit all apps? (r/c/q): "
+        if ! read -r choice < /dev/tty 2>/dev/null; then
+            choice="q"
+        fi
+        case "$choice" in
+            r|R)
+                echo "🔄 Restarting [chargenui]..."
+                bun run src/server.ts > >(awk -v tag="[chargenui]" '{ print tag, $0; fflush() }') 2>&1 &
+                AUTO_BACKEND_PID=$!
+                ;;
+            c|C)
+                echo "⏭️  Ignoring [chargenui] and continuing..."
+                AUTO_BACKEND_PID=""
+                ;;
+            *)
+                echo "🛑 Closing all apps..."
+                exit 0
+                ;;
+        esac
+    fi
+    [ -z "$DESKTOP_PID" ] && [ -z "$AUTO_BACKEND_PID" ] && exit 0
+done
