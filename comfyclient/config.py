@@ -109,6 +109,27 @@ def _externalize_data_url(val: Any, queue_path: str) -> Any:
         return val
 
 
+def _normalize_media_entry(entry: Any, queue_path: str) -> Any:
+    if not isinstance(entry, dict):
+        return entry
+    out = {}
+    for k, v in entry.items():
+        if k == "b64_bytes" or isinstance(v, (bytes, bytearray)):
+            continue
+        if isinstance(v, str) and v.startswith("data:image/"):
+            out[k] = _externalize_data_url(v, queue_path)
+        else:
+            out[k] = v
+    fp = out.get("filepath")
+    if isinstance(fp, str) and fp and not os.path.exists(fp.replace("file://", "")):
+        fn = out.get("filename") or os.path.basename(fp)
+        if fn:
+            local_out = os.path.join(os.path.dirname(os.path.abspath(queue_path)), "outputs", fn)
+            if os.path.exists(local_out):
+                out["filepath"] = local_out
+    return out
+
+
 class PromptQueue:
     """Thread-safe JSON queue backed by data/image_prompt_queue.json."""
 
@@ -262,21 +283,11 @@ class PromptQueue:
             "status": item.get("status", old.get("status", "queued")),
             "error": item.get("error", old.get("error", "")),
             "outputs": [
-                {
-                    k: (_externalize_data_url(v, q_path) if isinstance(v, str) and v.startswith("data:image/") else v)
-                    for k, v in o.items()
-                    if k != "b64_bytes" and not isinstance(v, (bytes, bytearray))
-                }
-                if isinstance(o, dict) else o
+                _normalize_media_entry(o, q_path)
                 for o in (item.get("outputs") or old.get("outputs") or [])
             ],
             "gallery": [
-                {
-                    k: (_externalize_data_url(v, q_path) if isinstance(v, str) and v.startswith("data:image/") else v)
-                    for k, v in g.items()
-                    if not isinstance(v, (bytes, bytearray))
-                }
-                if isinstance(g, dict) else g
+                _normalize_media_entry(g, q_path)
                 for g in (item.get("gallery") or old.get("gallery") or [])
             ],
             "promptId": item.get("promptId", old.get("promptId", None)),
