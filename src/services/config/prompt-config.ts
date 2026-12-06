@@ -44,7 +44,8 @@ export const DEFAULT_IMAGE_GENERATION_CONFIG: ImageGenerationConfig = {
 - PROMPT WEIGHTING:
   - Do NOT use SD-style prompt weighting syntax like (tag:1.3) for now; rely on natural language emphasis and tag ordering instead.
 - MULTI-CHARACTER SCENES:
-  - Keep shared tags minimal (e.g. "2girls, anime coloring, cafe interior, medium shot") and let natural language assign who is where and wearing what to avoid concept bleed.`,
+  - Keep shared tags minimal (e.g. "2girls, anime coloring, cafe interior, medium shot") and let natural language assign who is where and wearing what to avoid concept bleed.
+- LENGTH LIMIT (CRITICAL): Anima's Qwen3-0.6B encoder has a hard 512-token limit. Keep the ENTIRE prompt (tags + 2-3 short sentences) concise and well under ~250 tokens (~150-180 words max) so nothing is truncated.`,
       defaultPositivePrefix: "masterpiece, best quality, safe, 1girl, solo",
       defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: {
@@ -156,7 +157,8 @@ export const DEFAULT_IMAGE_GENERATION_CONFIG: ImageGenerationConfig = {
   3. GELBOORU TAG FORMS & NORMAL ENGLISH CAPITALIZATION in the prose block after the period (.).
   4. AVOID score_* tags on Aesthetic/Community fine-tunes.
 - IMG2IMG HYBRID FORMULA:
-  [quality / safety], [subject count], [minimal character anchor], [new expression & pose], [new outfit if changed], [framing & setting]. [2-4 vivid natural-language sentences directing the exact pose, spatial placement, props, lighting, and atmosphere of THIS specific scene.]`,
+  [quality / safety], [subject count], [minimal character anchor], [new expression & pose], [new outfit if changed], [framing & setting]. [2-3 vivid natural-language sentences directing the exact pose, spatial placement, props, lighting, and atmosphere of THIS specific scene.]
+- LENGTH LIMIT (CRITICAL): Anima's Qwen3-0.6B encoder has a hard 512-token limit. Keep the ENTIRE prompt concise and well under ~220 tokens (~130-160 words max).`,
       defaultPositivePrefix: "masterpiece, best quality, safe, 1girl, solo",
       defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
       recommendedSettings: { sampler: "euler", steps: 25, cfg: 4.5 },

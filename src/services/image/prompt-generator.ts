@@ -415,7 +415,7 @@ ${
       { role: "user" as const, content: prompt },
     ];
 
-    const raw = await routeLLMJson<any>(request.provider, messages);
+    const raw = await routeLLMJson<any>(request.provider, messages, targetModel === "anima" ? { maxTokens: 450 } : {});
 
     const generatedPrompt =
       typeof raw?.prompt === "string" && raw.prompt.trim()
