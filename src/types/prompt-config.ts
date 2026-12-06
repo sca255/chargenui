@@ -15,6 +15,7 @@ export interface ImageGenerationConfig {
   systemPrompt?: string;
   tagRules?: string;
   models: {
+    anima?: ImageModelPromptConfig;
     illustrious: ImageModelPromptConfig;
     pony: ImageModelPromptConfig;
     flux: ImageModelPromptConfig;
@@ -22,6 +23,7 @@ export interface ImageGenerationConfig {
     midjourney?: ImageModelPromptConfig;
     general?: ImageModelPromptConfig;
   };
+  img2imgModels?: Partial<Record<"anima" | "illustrious" | "pony" | "flux" | "sdxl" | "midjourney" | "general", ImageModelPromptConfig>>;
   intentDirectives?: {
     standard_avatar?: string;
     casual?: string;

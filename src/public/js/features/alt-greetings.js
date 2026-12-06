@@ -88,16 +88,16 @@ export function renderAltGreetings() {
   });
 
   el.altGreetingsList.querySelectorAll(".btn-queue-alt-greeting-img").forEach(b => {
-    b.addEventListener("click", async (e) => {
-      const idx = parseInt(e.target.dataset.idx, 10);
+    b.addEventListener("click", async () => {
+      const idx = parseInt(b.dataset.idx, 10);
       const text = state.character.alternate_greetings[idx] || "";
       await handleQueueGreetingImage(text, `Alternate Greeting #${idx + 1} Scene`, "greeting", idx + 1);
     });
   });
 
   el.altGreetingsList.querySelectorAll(".btn-queue-alt-greeting-bg").forEach(b => {
-    b.addEventListener("click", async (e) => {
-      const idx = parseInt(e.target.dataset.idx, 10);
+    b.addEventListener("click", async () => {
+      const idx = parseInt(b.dataset.idx, 10);
       const text = state.character.alternate_greetings[idx] || "";
       await handleQueueGreetingImage(text, `Alternate Greeting #${idx + 1} Background`, "greeting_bg", idx + 1);
     });

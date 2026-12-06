@@ -11,7 +11,7 @@ import type {
 import type { RoleplayCharacter } from "../../types/character";
 import type { ProviderConfig } from "../../types/provider";
 import { routeLLMJson } from "../llm/provider-router";
-import { getImageGenerationConfig, DEFAULT_IMAGE_NEGATIVE_PROMPT } from "../config/prompt-config";
+import { getImageGenerationConfig, DEFAULT_IMAGE_NEGATIVE_PROMPT, DEFAULT_IMAGE_GENERATION_CONFIG } from "../config/prompt-config";
 
 function getDimensionsForRatio(ratio: string): { width: number; height: number } {
   switch (ratio) {
@@ -204,12 +204,17 @@ export async function generateImagePrompt(
   const aspectRatio = request.aspectRatio || (shotType === "card_portrait" ? "2:3" : "1:1");
   const dimensions = getDimensionsForRatio(aspectRatio);
 
-  // Dynamic Prompt Preset resolution
+  // Dynamic Prompt Preset resolution (use dedicated img2imgModels preset when img2img mode is active)
   const imgGenConfig = getImageGenerationConfig(request.provider);
-  const modelConfig =
-    imgGenConfig.models[targetModel] ||
-    imgGenConfig.models.general ||
-    imgGenConfig.models.illustrious;
+  const modelConfig = request.img2img
+    ? (imgGenConfig.img2imgModels?.[targetModel] ||
+       DEFAULT_IMAGE_GENERATION_CONFIG.img2imgModels?.[targetModel] ||
+       imgGenConfig.models[targetModel] ||
+       imgGenConfig.models.general ||
+       imgGenConfig.models.illustrious)
+    : (imgGenConfig.models[targetModel] ||
+       imgGenConfig.models.general ||
+       imgGenConfig.models.illustrious);
 
   const recommendedSettings = modelConfig?.recommendedSettings || getSettingsForModel(targetModel);
 
@@ -510,10 +515,10 @@ function fallbackPrompt(
       };
 
   const ratingTag = request.nsfw ? "rating_explicit" : "rating_safe";
-  const greetingSnippet = (request.character.first_mes || request.character.scenario || "opening scene")
+  const greetingSnippet = (request.greetingText || request.character.first_mes || request.character.scenario || "opening scene")
     .replace(/[*_#`\n\r]/g, " ")
     .trim()
-    .slice(0, 100);
+    .slice(0, 160);
   const scenarioSnippet = (request.character.scenario || request.character.first_mes || "intense scenario situation")
     .replace(/[*_#`\n\r]/g, " ")
     .trim()

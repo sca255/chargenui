@@ -145,6 +145,58 @@ export const DEFAULT_IMAGE_GENERATION_CONFIG: ImageGenerationConfig = {
       },
     },
   },
+  img2imgModels: {
+    anima: {
+      guidance: `TARGET MODEL: CIRCLESTONE LABS ANIMA — IMG2IMG SCENE PRESET (QWEN3-0.6B HYBRID)
+- IMG2IMG MODE IS ACTIVE: The reference Avatar image already anchors the character's face, hair, and identity.
+- DO NOT dump a full static portrait tag list or conflicting tags (e.g. "looking at viewer" when the scene has them looking away).
+- CORE ANIMA SYNTAX RULES (NON-NEGOTIABLE):
+  1. LOWERCASE & SPACES FOR TAGS (NO UNDERSCORES): e.g. "blue hair, upper body, warm lighting" — NEVER "Blue Hair, upper_body". (Only exceptions: score_* and emotes like :3, >_<).
+  2. ONE SPACE AFTER EVERY COMMA: Never "1girl,solo" or ",,".
+  3. GELBOORU TAG FORMS & NORMAL ENGLISH CAPITALIZATION in the prose block after the period (.).
+  4. AVOID score_* tags on Aesthetic/Community fine-tunes.
+- IMG2IMG HYBRID FORMULA:
+  [quality / safety], [subject count], [minimal character anchor], [new expression & pose], [new outfit if changed], [framing & setting]. [2-4 vivid natural-language sentences directing the exact pose, spatial placement, props, lighting, and atmosphere of THIS specific scene.]`,
+      defaultPositivePrefix: "masterpiece, best quality, safe, 1girl, solo",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
+      recommendedSettings: { sampler: "euler", steps: 25, cfg: 4.5 },
+    },
+    flux: {
+      guidance: `TARGET MODEL: FLUX.1 / SD 3.5 — IMG2IMG SCENE PRESET
+- IMG2IMG MODE IS ACTIVE: Preserve the subject's identity from the reference Avatar while describing ONLY what changes in this scene: pose, expression, camera framing, environment, props, and lighting in rich natural language prose.`,
+      defaultPositivePrefix: "",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
+      recommendedSettings: { sampler: "euler", steps: 24, cfg: 3.5 },
+    },
+    illustrious: {
+      guidance: `TARGET MODEL: ILLUSTRIOUS-XL — IMG2IMG SCENE PRESET
+- IMG2IMG MODE IS ACTIVE: Keep character identity minimal from the reference Avatar and focus Danbooru underscore tags on the new pose, expression, framing, outfit changes, and scene background.`,
+      defaultPositivePrefix: "masterpiece, newest, very aesthetic, absurdres, highres, 1girl, solo",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
+      recommendedSettings: { sampler: "euler_ancestral", steps: 28, cfg: 6.5 },
+    },
+    pony: {
+      guidance: `TARGET MODEL: PONY DIFFUSION V6 — IMG2IMG SCENE PRESET
+- IMG2IMG MODE IS ACTIVE: Start with Pony score tags and focus Danbooru tags on the new pose, expression, framing, and environment while keeping the reference Avatar's identity.`,
+      defaultPositivePrefix: "score_9, score_8_up, score_7_up, score_6_up, score_5_up, score_4_up, source_anime, rating_safe, 1girl, solo",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
+      recommendedSettings: { sampler: "euler_ancestral", steps: 25, cfg: 7.0 },
+    },
+    sdxl: {
+      guidance: `TARGET MODEL: SDXL — IMG2IMG SCENE PRESET
+- IMG2IMG MODE IS ACTIVE: Focus on the new scene's pose, action, lighting, framing, and environment while preserving the reference Avatar's character identity.`,
+      defaultPositivePrefix: "masterpiece, 8k, cinematic photo",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
+      recommendedSettings: { sampler: "dpmpp_2m_karras", steps: 30, cfg: 7.0 },
+    },
+    general: {
+      guidance: `TARGET MODEL: GENERAL DIFFUSION — IMG2IMG SCENE PRESET
+- IMG2IMG MODE IS ACTIVE: Focus on the new pose, expression, framing, and scene environment while preserving the reference Avatar's identity.`,
+      defaultPositivePrefix: "masterpiece, 8k",
+      defaultNegative: DEFAULT_IMAGE_NEGATIVE_PROMPT,
+      recommendedSettings: { sampler: "dpmpp_2m_karras", steps: 30, cfg: 7.0 },
+    },
+  },
   intentDirectives: {
     standard_avatar: `MANDATORY AVATAR DIRECTIVE (CLEAN NORMAL PORTRAIT):
 - The user is generating a NORMAL, DIGNIFIED CHARACTER PROFILE PICTURE / AVATAR.
