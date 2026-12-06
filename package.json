@@ -8,7 +8,8 @@
     "start": "bun run src/server.ts",
     "dev": "bun --watch src/server.ts",
     "build:html": "bun run scripts/build_html.ts",
-    "build:js": "bun build src/public/js/main.js --outfile src/public/dist/bundle.js",
+    "build:js": "bun build src/public/js/main.js --outfile src/public/dist/bundle.js && bun run build:js:mobile",
+    "build:js:mobile": "bun build src/public/js/mobile/main.js --outfile src/public/dist/mobile-bundle.js",
     "build": "bun run build:html && bun run build:js"
   },
   "dependencies": {},

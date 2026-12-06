@@ -1,0 +1,81 @@
+<section id="view-studio" class="view">
+  <div class="subtabs" data-group="studio">
+    <button class="subtab active" data-pane="studio-agent">🤖 Agent</button>
+    <button class="subtab" data-pane="studio-enhance">✨ Enhance &amp; Fork</button>
+    <button class="subtab" data-pane="studio-branches">🌿 Branches &amp; Timeline</button>
+  </div>
+
+  <div id="pane-studio-agent" class="subpane active">
+    <div class="card">
+      <div class="card-title">🤖 Agent Co-Pilot</div>
+      <div>
+        <label for="agent-instruction">Modification / Reimagine Instruction</label>
+        <textarea id="agent-instruction" placeholder="e.g. Make dialogue sharper, deepen central contradiction..."></textarea>
+      </div>
+      <div class="row">
+        <button id="btn-agent-modify" class="btn primary">🪄 Apply Modify</button>
+        <button id="btn-agent-compact" class="btn">🗜 Compact</button>
+      </div>
+      <div class="row">
+        <button id="btn-agent-redesign" class="btn">🎨 Reimagine (Redesign)</button>
+        <button id="btn-agent-inspire" class="btn">💡 Inspire Spin-off</button>
+      </div>
+      <div id="agent-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-studio-enhance" class="subpane">
+    <div class="card">
+      <div class="card-title">✨ Enhance, Audit, Judge &amp; Multiverse</div>
+      <div>
+        <label for="enhance-focus">Focus / Incorporate / Universe Prompt</label>
+        <input id="enhance-focus" type="text" placeholder="Optional focus, addition, or universe name" />
+      </div>
+      <div class="row">
+        <button id="btn-enhance" class="btn primary">✨ Enhance</button>
+        <button id="btn-incorporate" class="btn">➕ Incorporate</button>
+      </div>
+      <div class="row">
+        <button id="btn-audit" class="btn">🩺 Health Audit</button>
+        <button id="btn-judge" class="btn">⚖️ LLM Judge</button>
+      </div>
+      <div class="row">
+        <button id="btn-story-arc" class="btn">📖 Story Arc</button>
+        <button id="btn-voice-spec" class="btn">🗣 Voice Spec</button>
+      </div>
+      <div class="row">
+        <button id="btn-scenario-matrix" class="btn">🎲 Scenario Matrix</button>
+        <button id="btn-multiverse-fork" class="btn">🌌 Multiverse Fork</button>
+      </div>
+      <div id="enhance-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-studio-branches" class="subpane">
+    <div class="card">
+      <div class="card-title">
+        <span>🌿 Branches &amp; Commits</span>
+        <button id="btn-refresh-branches" class="btn sm">↻ Refresh</button>
+      </div>
+      <div class="row">
+        <input id="new-branch-name" type="text" placeholder="New branch name..." />
+        <button id="btn-create-branch" class="btn" style="flex:0 0 auto;">+ Branch</button>
+      </div>
+      <div id="branches-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div class="row">
+        <button id="btn-view-commits" class="btn sm">📜 Commits</button>
+        <button id="btn-view-diff" class="btn sm">🔀 Diff</button>
+      </div>
+      <div id="branches-status" class="status-box"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">⏳ Story Timeline &amp; Continue Arc</div>
+      <div class="row">
+        <button id="btn-timeline-load" class="btn">📜 Load Timeline</button>
+        <button id="btn-continue-arc" class="btn primary">➡ Continue Arc</button>
+      </div>
+      <div id="timeline-status" class="status-box"></div>
+    </div>
+  </div>
+</section>

@@ -1,0 +1,130 @@
+<section id="view-more" class="view">
+  <div class="subtabs" data-group="more">
+    <button class="subtab active" data-pane="more-settings">⚙️ Settings</button>
+    <button class="subtab" data-pane="more-images">🎨 Comfy / Images</button>
+    <button class="subtab" data-pane="more-households">🏠 Households</button>
+    <button class="subtab" data-pane="more-lorebook">📘 Lore &amp; Search</button>
+    <button class="subtab" data-pane="more-plugins">🧩 Plugins</button>
+  </div>
+
+  <div id="pane-more-settings" class="subpane active">
+    <div class="card">
+      <div class="card-title">Primary LLM Provider</div>
+      <div>
+        <label for="s-llm-type">Provider</label>
+        <select id="s-llm-type">
+          <option value="openai">OpenAI / Compatible</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="ollama">Ollama (Local)</option>
+          <option value="llamacpp">llama.cpp (Local)</option>
+        </select>
+      </div>
+      <div><label for="s-llm-endpoint">Endpoint URL</label><input id="s-llm-endpoint" type="url" placeholder="https://api.openai.com/v1" /></div>
+      <div><label for="s-llm-key">API Key</label><input id="s-llm-key" type="password" placeholder="sk-..." /></div>
+      <div><label for="s-llm-model">Model</label><input id="s-llm-model" type="text" placeholder="gpt-4o / claude-3-7-sonnet / ..." /></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">SystemOne Decision Model (Jev / Clef)</div>
+      <div>
+        <label for="s-dec-provider">Provider</label>
+        <select id="s-dec-provider">
+          <option value="disabled">Disabled</option>
+          <option value="jev">TypeSafe AI (Jev API)</option>
+          <option value="cloudflare">Cloudflare Workers AI (Clef)</option>
+          <option value="custom_http">Custom HTTP</option>
+        </select>
+      </div>
+      <div><label for="s-dec-endpoint">Endpoint</label><input id="s-dec-endpoint" type="url" placeholder="https://api.typesafe.ai/v1/systemone" /></div>
+      <div><label for="s-dec-key">API Key</label><input id="s-dec-key" type="password" placeholder="API Key" /></div>
+      <div><label for="s-dec-cache">Cache Max Reuses (0 = Disabled, Default: 2)</label><input id="s-dec-cache" type="number" min="0" max="20" value="2" /></div>
+      <button id="btn-save-settings" class="btn primary">💾 Save Settings</button>
+      <div id="settings-status" class="status-box"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Prompt Profile &amp; LLM Cache</div>
+      <div>
+        <label for="s-prompt-profile">Active Prompt Profile</label>
+        <select id="s-prompt-profile"></select>
+      </div>
+      <div class="row">
+        <button id="btn-prompt-fork" class="btn sm">🍴 Fork</button>
+        <button id="btn-prompt-reset" class="btn sm danger">↺ Reset</button>
+      </div>
+      <div class="row">
+        <button id="btn-cache-toggle" class="btn">Toggle LLM Cache</button>
+        <button id="btn-cache-clear" class="btn danger">Clear LLM Cache</button>
+      </div>
+      <div id="cache-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-more-images" class="subpane">
+    <div class="card">
+      <div class="card-title">
+        <span>🎨 Image Prompts &amp; ComfyClient</span>
+        <button id="btn-comfy-status" class="btn sm">↻ Status</button>
+      </div>
+      <div><label for="img-scene-desc">Scene / Shot Idea</label><textarea id="img-scene-desc" placeholder="Describe the pose, lighting, outfit..."></textarea></div>
+      <div class="row">
+        <button id="btn-img-extract" class="btn">🏷 Extract Tags</button>
+        <button id="btn-img-gen" class="btn primary">✨ Gen Prompt</button>
+      </div>
+      <div class="row">
+        <button id="btn-img-requeue-check" class="btn">⚡ Smart Requeue</button>
+        <button id="btn-gen-assets" class="btn">📦 Gen Card Assets</button>
+      </div>
+      <div class="row">
+        <button id="btn-img-queue-load" class="btn">📋 Load Queue</button>
+        <button id="btn-comfy-dispatch" class="btn primary">🚀 Dispatch Comfy</button>
+      </div>
+      <div id="img-queue-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div id="img-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-more-households" class="subpane">
+    <div class="card">
+      <div class="card-title">
+        <span>🏠 Households</span>
+        <button id="btn-households-load" class="btn sm">↻ Load</button>
+      </div>
+      <div class="row">
+        <input id="new-household-name" type="text" placeholder="New household name..." />
+        <button id="btn-household-create" class="btn" style="flex:0 0 auto;">+ Create</button>
+      </div>
+      <div id="households-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div id="households-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-more-lorebook" class="subpane">
+    <div class="card">
+      <div class="card-title">📘 Lorebook &amp; Lore Search</div>
+      <div><label for="lore-input">Lorebook JSON / World Notes / Search Query</label><textarea id="lore-input" class="tall" placeholder="Paste lorebook JSON, world notes, or a lore search query..."></textarea></div>
+      <div class="row">
+        <button id="btn-lore-analyze" class="btn">🔍 Analyze</button>
+        <button id="btn-lore-nodes" class="btn primary">🧩 Gen Nodes</button>
+      </div>
+      <div class="row">
+        <button id="btn-lore-companion" class="btn">👤 Gen Companion</button>
+        <button id="btn-lore-search" class="btn">🌐 Search Lore</button>
+      </div>
+      <div id="lore-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-more-plugins" class="subpane">
+    <div class="card">
+      <div class="card-title">
+        <span>🧩 Plugins &amp; Env</span>
+        <button id="btn-plugins-reload" class="btn sm">↻ Reload</button>
+      </div>
+      <div id="plugins-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <button id="btn-env-keys" class="btn">🔑 Check Server Env Keys</button>
+      <div id="plugins-status" class="status-box"></div>
+    </div>
+  </div>
+</section>

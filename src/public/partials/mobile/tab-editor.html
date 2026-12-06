@@ -1,0 +1,29 @@
+<section id="view-editor" class="view">
+  <div class="card">
+    <div class="card-title">
+      <span>Core Card Fields</span>
+      <div class="row" style="flex:0 0 auto;">
+        <label class="btn sm" style="margin:0; cursor:pointer;">
+          🖼 Avatar <input id="avatar-file" type="file" accept="image/*" style="display:none;" />
+        </label>
+        <label class="btn sm" style="margin:0; cursor:pointer;">
+          📥 Import <input id="import-card-file" type="file" accept=".json,.png" style="display:none;" />
+        </label>
+      </div>
+    </div>
+    <div><label for="c-name">Name</label><input id="c-name" type="text" placeholder="Character Name" /></div>
+    <div><label for="c-desc">Description</label><textarea id="c-desc" class="tall"></textarea></div>
+    <div><label for="c-pers">Personality / Voice</label><textarea id="c-pers"></textarea></div>
+    <div><label for="c-scen">Scenario</label><textarea id="c-scen"></textarea></div>
+    <div><label for="c-tags">Tags (comma-separated)</label><input id="c-tags" type="text" placeholder="romance, dark, fantasy" /></div>
+    <div><label for="c-phi">Post-History Instructions (Depth 0)</label><textarea id="c-phi"></textarea></div>
+    <div><label for="c-notes">Creator Notes</label><textarea id="c-notes"></textarea></div>
+    <div><label for="c-examples">Example Messages (&lt;START&gt; blocks)</label><textarea id="c-examples" class="tall"></textarea></div>
+    <div class="row">
+      <button id="btn-export-json" class="btn primary">⬇ V2 JSON</button>
+      <button id="btn-export-png" class="btn">🖼 PNG</button>
+      <button id="btn-export-charx" class="btn">📦 CharX</button>
+    </div>
+    <div id="editor-status" class="status-box"></div>
+  </div>
+</section>

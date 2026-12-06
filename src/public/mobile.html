@@ -1,0 +1,583 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>CharGen Mobile Studio</title>
+  <style>
+    :root {
+      --bg: #090b10;
+      --surface: #121620;
+      --surface-2: #1a2030;
+      --border: #283144;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --ok: #34d399;
+      --nav-h: 64px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px; line-height: 1.45;
+      height: 100%; overflow: hidden;
+    }
+    .app { display: flex; flex-direction: column; height: 100dvh; width: 100%; }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 14px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .brand-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .avatar-thumb {
+      width: 34px; height: 34px; border-radius: 8px; object-fit: cover;
+      background: var(--surface-2); border: 1px solid var(--border); flex-shrink: 0;
+      display: none;
+    }
+    .avatar-thumb.show { display: block; }
+    .brand-text { display: flex; flex-direction: column; min-width: 0; }
+    .brand { font-weight: 700; font-size: 15px; white-space: nowrap; }
+    .active-card-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .icon-btn {
+      min-width: 36px; height: 36px; padding: 0 9px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text);
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .pill {
+      font-size: 11px; padding: 4px 8px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    }
+    .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
+    .pill.err { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); }
+
+    main {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 14px 14px calc(var(--nav-h) + 28px);
+    }
+    .view { display: none; flex-direction: column; gap: 12px; }
+    .view.active { display: flex; }
+
+    .subtabs {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .subtabs::-webkit-scrollbar { display: none; }
+    .subtab {
+      flex: 0 0 auto; padding: 8px 13px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .subtab.active { background: rgba(56, 189, 248, 0.15); color: var(--accent); border-color: rgba(56, 189, 248, 0.45); }
+    .subpane { display: none; flex-direction: column; gap: 12px; }
+    .subpane.active { display: flex; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-title {
+      font-size: 12px; font-weight: 700; color: var(--accent);
+      text-transform: uppercase; letter-spacing: 0.6px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; font-size: 16px; font-family: inherit; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 92px; resize: vertical; }
+    textarea.tall { min-height: 160px; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; padding: 0 14px; border-radius: 11px;
+      border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .btn.sm { min-height: 34px; padding: 0 10px; font-size: 12px; border-radius: 9px; }
+    .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #061018; border: none; }
+    .btn.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 0; min-width: 110px; }
+
+    .status-box {
+      font-size: 13px; padding: 10px 12px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--muted); display: none; white-space: pre-wrap; word-break: break-word;
+      max-height: 260px; overflow-y: auto;
+    }
+    .status-box.show { display: block; }
+    .status-box.err { color: var(--danger); border-color: rgba(248, 113, 113, 0.4); }
+    .status-box.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.4); }
+
+    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 6px 10px; border-radius: 999px; font-size: 12px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); cursor: pointer;
+    }
+    .chip.selected { border-color: var(--accent); color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+
+    .list-item {
+      padding: 10px 12px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .list-item-main { min-width: 0; flex: 1; }
+    .list-item-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .list-item-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      display: none; align-items: flex-end; z-index: 100;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet {
+      width: 100%; max-height: 85dvh; overflow-y: auto;
+      background: var(--surface); border-top: 1px solid var(--border);
+      border-radius: 18px 18px 0 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .sheet-head { display: flex; justify-content: space-between; align-items: center; }
+
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: var(--surface); border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr); z-index: 50;
+    }
+    nav.bottom-nav button {
+      background: none; border: none; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    nav.bottom-nav button .ico { font-size: 18px; line-height: 1; }
+    nav.bottom-nav button.active { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand-wrap">
+        <img id="header-avatar" class="avatar-thumb" alt="Avatar" />
+        <div class="brand-text">
+          <div class="brand">🔮 CharGen Mobile</div>
+          <div id="active-card-sub" class="active-card-sub">No card loaded</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-open-library" class="icon-btn" title="Card Library">📚</button>
+        <button id="btn-save-card" class="icon-btn" title="Save Card">💾</button>
+        <div id="health-pill" class="pill">…</div>
+      </div>
+    </header>
+
+    <main>
+      <section id="view-forge" class="view active">
+  <div class="subtabs" data-group="forge">
+    <button class="subtab active" data-pane="forge-quick">⚡ Quick / Batch</button>
+    <button class="subtab" data-pane="forge-weaver">🕸️ Weaver</button>
+    <button class="subtab" data-pane="forge-vision">👁️ Vision</button>
+    <button class="subtab" data-pane="forge-era">🏛️ Eras</button>
+  </div>
+
+  <div id="pane-forge-quick" class="subpane active">
+    <div class="card">
+      <div class="card-title">Concept &amp; Generation</div>
+      <div>
+        <label for="m-concept">Concept / Prompt</label>
+        <textarea id="m-concept" class="tall" placeholder="Describe character, relationship dynamic, setting, and tone..."></textarea>
+      </div>
+      <div class="row">
+        <div>
+          <label for="m-bot-mode">Mode</label>
+          <select id="m-bot-mode">
+            <option value="single">Single Character</option>
+            <option value="multi_character">Multi-Character</option>
+            <option value="rpg_world">RPG World</option>
+          </select>
+        </div>
+        <div>
+          <label for="m-alt-count">Alt Greetings</label>
+          <input id="m-alt-count" type="number" min="0" max="10" value="3" />
+        </div>
+        <div>
+          <label for="m-batch-count">Batch Count</label>
+          <input id="m-batch-count" type="number" min="1" max="6" value="2" />
+        </div>
+      </div>
+      <div class="row">
+        <button id="btn-forge" class="btn primary">⚡ Generate Card</button>
+        <button id="btn-forge-batch" class="btn">📚 Batch Generate</button>
+      </div>
+      <button id="btn-start-weaver" class="btn">🕸️ Start Weaver Interview</button>
+      <div id="forge-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-forge-weaver" class="subpane">
+    <div class="card">
+      <div class="card-title">
+        <span>🕸️ Weaver Interview</span>
+        <button id="btn-weaver-autopick" class="btn sm">⚡ Jev Auto-Pick</button>
+      </div>
+      <div id="weaver-questions-list" style="display:flex; flex-direction:column; gap:12px;">
+        <div style="color:var(--muted); font-size:13px;">Enter a concept in Quick Forge and tap "Start Weaver Interview".</div>
+      </div>
+      <button id="btn-weaver-forge" class="btn primary" disabled>🔥 Forge from Weaver</button>
+      <div id="weaver-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-forge-vision" class="subpane">
+    <div class="card">
+      <div class="card-title">👁️ Image-to-Character Vision</div>
+      <input id="vision-file" type="file" accept="image/*" />
+      <div class="row">
+        <button id="btn-vision-scan" class="btn primary">🔍 Scan Image</button>
+        <button id="btn-vision-ideas" class="btn">💡 Brainstorm Ideas</button>
+      </div>
+      <button id="btn-vision-weaver" class="btn">🕸️ Seed Weaver from Image</button>
+      <div id="vision-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-forge-era" class="subpane">
+    <div class="card">
+      <div class="card-title">🏛️ Era / Setting Picker</div>
+      <div class="row">
+        <input id="era-search-q" type="search" placeholder="Search eras (Victorian, Cyberpunk...)" />
+        <button id="btn-era-search" class="btn" style="flex:0 0 auto;">Search</button>
+      </div>
+      <div id="era-selected-label" style="font-size:12px; color:var(--accent);">No era selected</div>
+      <div id="era-results" style="display:flex; flex-direction:column; gap:8px;"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">➕ Create User Era / Era Agent</div>
+      <div><label for="era-new-name">Era Name</label><input id="era-new-name" type="text" placeholder="e.g. Neo-Edo 2099" /></div>
+      <div><label for="era-new-desc">Setting / Cultural Notes</label><textarea id="era-new-desc" placeholder="Describe era rules, tech level, social norms..."></textarea></div>
+      <div class="row">
+        <button id="btn-era-create" class="btn primary">💾 Save User Era</button>
+        <button id="btn-era-agent" class="btn">🤖 Era Agent Chat</button>
+      </div>
+      <div id="era-status" class="status-box"></div>
+    </div>
+  </div>
+</section>
+
+      <section id="view-editor" class="view">
+  <div class="card">
+    <div class="card-title">
+      <span>Core Card Fields</span>
+      <div class="row" style="flex:0 0 auto;">
+        <label class="btn sm" style="margin:0; cursor:pointer;">
+          🖼 Avatar <input id="avatar-file" type="file" accept="image/*" style="display:none;" />
+        </label>
+        <label class="btn sm" style="margin:0; cursor:pointer;">
+          📥 Import <input id="import-card-file" type="file" accept=".json,.png" style="display:none;" />
+        </label>
+      </div>
+    </div>
+    <div><label for="c-name">Name</label><input id="c-name" type="text" placeholder="Character Name" /></div>
+    <div><label for="c-desc">Description</label><textarea id="c-desc" class="tall"></textarea></div>
+    <div><label for="c-pers">Personality / Voice</label><textarea id="c-pers"></textarea></div>
+    <div><label for="c-scen">Scenario</label><textarea id="c-scen"></textarea></div>
+    <div><label for="c-tags">Tags (comma-separated)</label><input id="c-tags" type="text" placeholder="romance, dark, fantasy" /></div>
+    <div><label for="c-phi">Post-History Instructions (Depth 0)</label><textarea id="c-phi"></textarea></div>
+    <div><label for="c-notes">Creator Notes</label><textarea id="c-notes"></textarea></div>
+    <div><label for="c-examples">Example Messages (&lt;START&gt; blocks)</label><textarea id="c-examples" class="tall"></textarea></div>
+    <div class="row">
+      <button id="btn-export-json" class="btn primary">⬇ V2 JSON</button>
+      <button id="btn-export-png" class="btn">🖼 PNG</button>
+      <button id="btn-export-charx" class="btn">📦 CharX</button>
+    </div>
+    <div id="editor-status" class="status-box"></div>
+  </div>
+</section>
+
+      <section id="view-greetings" class="view">
+  <div class="card">
+    <div class="card-title">First Message (Act 1)</div>
+    <textarea id="c-first-mes" class="tall" placeholder="Opening message..."></textarea>
+  </div>
+  <div class="card">
+    <div class="card-title">
+      <span>Alternate Greetings</span>
+      <span id="alt-counter" style="color:var(--muted);">0 / 0</span>
+    </div>
+    <textarea id="c-alt-mes" class="tall" placeholder="No alternate greetings yet..."></textarea>
+    <div class="row">
+      <button id="btn-alt-prev" class="btn">◀ Prev</button>
+      <button id="btn-alt-next" class="btn">Next ▶</button>
+    </div>
+    <div class="row">
+      <button id="btn-alt-add" class="btn">+ Add</button>
+      <button id="btn-alt-del" class="btn danger">🗑 Delete</button>
+    </div>
+  </div>
+  <div class="card">
+    <div class="card-title">🧬 Spine &amp; Greeting Synthesis</div>
+    <button id="btn-synth-spine" class="btn primary">🧬 Synthesize Authoring Spine</button>
+    <div id="spine-status" class="status-box"></div>
+  </div>
+</section>
+
+      <section id="view-studio" class="view">
+  <div class="subtabs" data-group="studio">
+    <button class="subtab active" data-pane="studio-agent">🤖 Agent</button>
+    <button class="subtab" data-pane="studio-enhance">✨ Enhance &amp; Fork</button>
+    <button class="subtab" data-pane="studio-branches">🌿 Branches &amp; Timeline</button>
+  </div>
+
+  <div id="pane-studio-agent" class="subpane active">
+    <div class="card">
+      <div class="card-title">🤖 Agent Co-Pilot</div>
+      <div>
+        <label for="agent-instruction">Modification / Reimagine Instruction</label>
+        <textarea id="agent-instruction" placeholder="e.g. Make dialogue sharper, deepen central contradiction..."></textarea>
+      </div>
+      <div class="row">
+        <button id="btn-agent-modify" class="btn primary">🪄 Apply Modify</button>
+        <button id="btn-agent-compact" class="btn">🗜 Compact</button>
+      </div>
+      <div class="row">
+        <button id="btn-agent-redesign" class="btn">🎨 Reimagine (Redesign)</button>
+        <button id="btn-agent-inspire" class="btn">💡 Inspire Spin-off</button>
+      </div>
+      <div id="agent-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-studio-enhance" class="subpane">
+    <div class="card">
+      <div class="card-title">✨ Enhance, Audit, Judge &amp; Multiverse</div>
+      <div>
+        <label for="enhance-focus">Focus / Incorporate / Universe Prompt</label>
+        <input id="enhance-focus" type="text" placeholder="Optional focus, addition, or universe name" />
+      </div>
+      <div class="row">
+        <button id="btn-enhance" class="btn primary">✨ Enhance</button>
+        <button id="btn-incorporate" class="btn">➕ Incorporate</button>
+      </div>
+      <div class="row">
+        <button id="btn-audit" class="btn">🩺 Health Audit</button>
+        <button id="btn-judge" class="btn">⚖️ LLM Judge</button>
+      </div>
+      <div class="row">
+        <button id="btn-story-arc" class="btn">📖 Story Arc</button>
+        <button id="btn-voice-spec" class="btn">🗣 Voice Spec</button>
+      </div>
+      <div class="row">
+        <button id="btn-scenario-matrix" class="btn">🎲 Scenario Matrix</button>
+        <button id="btn-multiverse-fork" class="btn">🌌 Multiverse Fork</button>
+      </div>
+      <div id="enhance-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-studio-branches" class="subpane">
+    <div class="card">
+      <div class="card-title">
+        <span>🌿 Branches &amp; Commits</span>
+        <button id="btn-refresh-branches" class="btn sm">↻ Refresh</button>
+      </div>
+      <div class="row">
+        <input id="new-branch-name" type="text" placeholder="New branch name..." />
+        <button id="btn-create-branch" class="btn" style="flex:0 0 auto;">+ Branch</button>
+      </div>
+      <div id="branches-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div class="row">
+        <button id="btn-view-commits" class="btn sm">📜 Commits</button>
+        <button id="btn-view-diff" class="btn sm">🔀 Diff</button>
+      </div>
+      <div id="branches-status" class="status-box"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">⏳ Story Timeline &amp; Continue Arc</div>
+      <div class="row">
+        <button id="btn-timeline-load" class="btn">📜 Load Timeline</button>
+        <button id="btn-continue-arc" class="btn primary">➡ Continue Arc</button>
+      </div>
+      <div id="timeline-status" class="status-box"></div>
+    </div>
+  </div>
+</section>
+
+      <section id="view-more" class="view">
+  <div class="subtabs" data-group="more">
+    <button class="subtab active" data-pane="more-settings">⚙️ Settings</button>
+    <button class="subtab" data-pane="more-images">🎨 Comfy / Images</button>
+    <button class="subtab" data-pane="more-households">🏠 Households</button>
+    <button class="subtab" data-pane="more-lorebook">📘 Lore &amp; Search</button>
+    <button class="subtab" data-pane="more-plugins">🧩 Plugins</button>
+  </div>
+
+  <div id="pane-more-settings" class="subpane active">
+    <div class="card">
+      <div class="card-title">Primary LLM Provider</div>
+      <div>
+        <label for="s-llm-type">Provider</label>
+        <select id="s-llm-type">
+          <option value="openai">OpenAI / Compatible</option>
+          <option value="anthropic">Anthropic</option>
+          <option value="gemini">Google Gemini</option>
+          <option value="ollama">Ollama (Local)</option>
+          <option value="llamacpp">llama.cpp (Local)</option>
+        </select>
+      </div>
+      <div><label for="s-llm-endpoint">Endpoint URL</label><input id="s-llm-endpoint" type="url" placeholder="https://api.openai.com/v1" /></div>
+      <div><label for="s-llm-key">API Key</label><input id="s-llm-key" type="password" placeholder="sk-..." /></div>
+      <div><label for="s-llm-model">Model</label><input id="s-llm-model" type="text" placeholder="gpt-4o / claude-3-7-sonnet / ..." /></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">SystemOne Decision Model (Jev / Clef)</div>
+      <div>
+        <label for="s-dec-provider">Provider</label>
+        <select id="s-dec-provider">
+          <option value="disabled">Disabled</option>
+          <option value="jev">TypeSafe AI (Jev API)</option>
+          <option value="cloudflare">Cloudflare Workers AI (Clef)</option>
+          <option value="custom_http">Custom HTTP</option>
+        </select>
+      </div>
+      <div><label for="s-dec-endpoint">Endpoint</label><input id="s-dec-endpoint" type="url" placeholder="https://api.typesafe.ai/v1/systemone" /></div>
+      <div><label for="s-dec-key">API Key</label><input id="s-dec-key" type="password" placeholder="API Key" /></div>
+      <div><label for="s-dec-cache">Cache Max Reuses (0 = Disabled, Default: 2)</label><input id="s-dec-cache" type="number" min="0" max="20" value="2" /></div>
+      <button id="btn-save-settings" class="btn primary">💾 Save Settings</button>
+      <div id="settings-status" class="status-box"></div>
+    </div>
+
+    <div class="card">
+      <div class="card-title">Prompt Profile &amp; LLM Cache</div>
+      <div>
+        <label for="s-prompt-profile">Active Prompt Profile</label>
+        <select id="s-prompt-profile"></select>
+      </div>
+      <div class="row">
+        <button id="btn-prompt-fork" class="btn sm">🍴 Fork</button>
+        <button id="btn-prompt-reset" class="btn sm danger">↺ Reset</button>
+      </div>
+      <div class="row">
+        <button id="btn-cache-toggle" class="btn">Toggle LLM Cache</button>
+        <button id="btn-cache-clear" class="btn danger">Clear LLM Cache</button>
+      </div>
+      <div id="cache-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-more-images" class="subpane">
+    <div class="card">
+      <div class="card-title">
+        <span>🎨 Image Prompts &amp; ComfyClient</span>
+        <button id="btn-comfy-status" class="btn sm">↻ Status</button>
+      </div>
+      <div><label for="img-scene-desc">Scene / Shot Idea</label><textarea id="img-scene-desc" placeholder="Describe the pose, lighting, outfit..."></textarea></div>
+      <div class="row">
+        <button id="btn-img-extract" class="btn">🏷 Extract Tags</button>
+        <button id="btn-img-gen" class="btn primary">✨ Gen Prompt</button>
+      </div>
+      <div class="row">
+        <button id="btn-img-requeue-check" class="btn">⚡ Smart Requeue</button>
+        <button id="btn-gen-assets" class="btn">📦 Gen Card Assets</button>
+      </div>
+      <div class="row">
+        <button id="btn-img-queue-load" class="btn">📋 Load Queue</button>
+        <button id="btn-comfy-dispatch" class="btn primary">🚀 Dispatch Comfy</button>
+      </div>
+      <div id="img-queue-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div id="img-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-more-households" class="subpane">
+    <div class="card">
+      <div class="card-title">
+        <span>🏠 Households</span>
+        <button id="btn-households-load" class="btn sm">↻ Load</button>
+      </div>
+      <div class="row">
+        <input id="new-household-name" type="text" placeholder="New household name..." />
+        <button id="btn-household-create" class="btn" style="flex:0 0 auto;">+ Create</button>
+      </div>
+      <div id="households-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <div id="households-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-more-lorebook" class="subpane">
+    <div class="card">
+      <div class="card-title">📘 Lorebook &amp; Lore Search</div>
+      <div><label for="lore-input">Lorebook JSON / World Notes / Search Query</label><textarea id="lore-input" class="tall" placeholder="Paste lorebook JSON, world notes, or a lore search query..."></textarea></div>
+      <div class="row">
+        <button id="btn-lore-analyze" class="btn">🔍 Analyze</button>
+        <button id="btn-lore-nodes" class="btn primary">🧩 Gen Nodes</button>
+      </div>
+      <div class="row">
+        <button id="btn-lore-companion" class="btn">👤 Gen Companion</button>
+        <button id="btn-lore-search" class="btn">🌐 Search Lore</button>
+      </div>
+      <div id="lore-status" class="status-box"></div>
+    </div>
+  </div>
+
+  <div id="pane-more-plugins" class="subpane">
+    <div class="card">
+      <div class="card-title">
+        <span>🧩 Plugins &amp; Env</span>
+        <button id="btn-plugins-reload" class="btn sm">↻ Reload</button>
+      </div>
+      <div id="plugins-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+      <button id="btn-env-keys" class="btn">🔑 Check Server Env Keys</button>
+      <div id="plugins-status" class="status-box"></div>
+    </div>
+  </div>
+</section>
+
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="active" data-tab="forge"><span class="ico">⚡</span><span>Forge</span></button>
+      <button data-tab="editor"><span class="ico">📝</span><span>Card</span></button>
+      <button data-tab="greetings"><span class="ico">💬</span><span>Greetings</span></button>
+      <button data-tab="studio"><span class="ico">🪄</span><span>Studio</span></button>
+      <button data-tab="more"><span class="ico">🧰</span><span>More</span></button>
+    </nav>
+  </div>
+
+  <div id="library-sheet" class="sheet-backdrop">
+  <div class="sheet">
+    <div class="sheet-head">
+      <strong>📚 Saved Card Library</strong>
+      <button id="btn-close-library" class="btn sm">✕ Close</button>
+    </div>
+    <div class="row">
+      <input id="library-filter" type="search" placeholder="Filter or semantic search..." />
+      <button id="btn-library-semantic" class="btn sm" style="flex:0 0 auto;">🧠 Semantic</button>
+    </div>
+    <div id="library-list" style="display:flex; flex-direction:column; gap:8px;"></div>
+  </div>
+</div>
+
+
+  <script type="module" src="/dist/mobile-bundle.js"></script>
+</body>
+</html>

@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <title>CharGen Mobile Studio</title>
+  <style>
+    :root {
+      --bg: #090b10;
+      --surface: #121620;
+      --surface-2: #1a2030;
+      --border: #283144;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-2: #818cf8;
+      --warn: #fbbf24;
+      --danger: #f87171;
+      --ok: #34d399;
+      --nav-h: 64px;
+    }
+    * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+    html, body {
+      margin: 0; padding: 0;
+      background: var(--bg); color: var(--text);
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      font-size: 15px; line-height: 1.45;
+      height: 100%; overflow: hidden;
+    }
+    .app { display: flex; flex-direction: column; height: 100dvh; width: 100%; }
+
+    header {
+      display: flex; align-items: center; justify-content: space-between; gap: 8px;
+      padding: 10px 14px;
+      background: var(--surface); border-bottom: 1px solid var(--border);
+      flex-shrink: 0;
+    }
+    .brand-wrap { display: flex; align-items: center; gap: 8px; min-width: 0; }
+    .avatar-thumb {
+      width: 34px; height: 34px; border-radius: 8px; object-fit: cover;
+      background: var(--surface-2); border: 1px solid var(--border); flex-shrink: 0;
+      display: none;
+    }
+    .avatar-thumb.show { display: block; }
+    .brand-text { display: flex; flex-direction: column; min-width: 0; }
+    .brand { font-weight: 700; font-size: 15px; white-space: nowrap; }
+    .active-card-sub { font-size: 11px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .header-actions { display: flex; align-items: center; gap: 6px; flex-shrink: 0; }
+    .icon-btn {
+      min-width: 36px; height: 36px; padding: 0 9px;
+      border-radius: 10px; border: 1px solid var(--border);
+      background: var(--surface-2); color: var(--text);
+      font-size: 13px; font-weight: 600; cursor: pointer;
+      display: inline-flex; align-items: center; justify-content: center; gap: 4px;
+    }
+    .pill {
+      font-size: 11px; padding: 4px 8px; border-radius: 999px;
+      background: var(--surface-2); border: 1px solid var(--border); color: var(--muted);
+    }
+    .pill.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.35); }
+    .pill.err { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); }
+
+    main {
+      flex: 1; overflow-y: auto; -webkit-overflow-scrolling: touch;
+      padding: 14px 14px calc(var(--nav-h) + 28px);
+    }
+    .view { display: none; flex-direction: column; gap: 12px; }
+    .view.active { display: flex; }
+
+    .subtabs {
+      display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px;
+      scrollbar-width: none;
+    }
+    .subtabs::-webkit-scrollbar { display: none; }
+    .subtab {
+      flex: 0 0 auto; padding: 8px 13px; border-radius: 999px;
+      border: 1px solid var(--border); background: var(--surface);
+      color: var(--muted); font-size: 13px; font-weight: 600; cursor: pointer;
+    }
+    .subtab.active { background: rgba(56, 189, 248, 0.15); color: var(--accent); border-color: rgba(56, 189, 248, 0.45); }
+    .subpane { display: none; flex-direction: column; gap: 12px; }
+    .subpane.active { display: flex; }
+
+    .card {
+      background: var(--surface); border: 1px solid var(--border);
+      border-radius: 14px; padding: 14px;
+      display: flex; flex-direction: column; gap: 10px;
+    }
+    .card-title {
+      font-size: 12px; font-weight: 700; color: var(--accent);
+      text-transform: uppercase; letter-spacing: 0.6px;
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+
+    label { display: block; font-size: 12px; font-weight: 600; color: var(--muted); margin-bottom: 4px; }
+    input, select, textarea {
+      width: 100%; background: var(--surface-2); color: var(--text);
+      border: 1px solid var(--border); border-radius: 10px;
+      padding: 10px 12px; font-size: 16px; font-family: inherit; outline: none;
+    }
+    input:focus, select:focus, textarea:focus { border-color: var(--accent); }
+    textarea { min-height: 92px; resize: vertical; }
+    textarea.tall { min-height: 160px; }
+
+    .btn {
+      display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+      min-height: 44px; padding: 0 14px; border-radius: 11px;
+      border: 1px solid var(--border); background: var(--surface-2);
+      color: var(--text); font-size: 14px; font-weight: 600; cursor: pointer;
+    }
+    .btn.sm { min-height: 34px; padding: 0 10px; font-size: 12px; border-radius: 9px; }
+    .btn.primary { background: linear-gradient(135deg, var(--accent), var(--accent-2)); color: #061018; border: none; }
+    .btn.danger { color: var(--danger); border-color: rgba(248, 113, 113, 0.35); }
+    .btn:disabled { opacity: 0.5; cursor: not-allowed; }
+    .row { display: flex; gap: 8px; flex-wrap: wrap; }
+    .row > * { flex: 1 1 0; min-width: 110px; }
+
+    .status-box {
+      font-size: 13px; padding: 10px 12px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--muted); display: none; white-space: pre-wrap; word-break: break-word;
+      max-height: 260px; overflow-y: auto;
+    }
+    .status-box.show { display: block; }
+    .status-box.err { color: var(--danger); border-color: rgba(248, 113, 113, 0.4); }
+    .status-box.ok { color: var(--ok); border-color: rgba(52, 211, 153, 0.4); }
+
+    .chip-list { display: flex; flex-wrap: wrap; gap: 6px; }
+    .chip {
+      padding: 6px 10px; border-radius: 999px; font-size: 12px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      color: var(--text); cursor: pointer;
+    }
+    .chip.selected { border-color: var(--accent); color: var(--accent); background: rgba(56, 189, 248, 0.12); }
+
+    .list-item {
+      padding: 10px 12px; border-radius: 10px;
+      background: var(--surface-2); border: 1px solid var(--border);
+      display: flex; justify-content: space-between; align-items: center; gap: 8px;
+    }
+    .list-item-main { min-width: 0; flex: 1; }
+    .list-item-title { font-weight: 600; font-size: 14px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .list-item-sub { font-size: 12px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+    .sheet-backdrop {
+      position: fixed; inset: 0; background: rgba(0,0,0,0.65);
+      display: none; align-items: flex-end; z-index: 100;
+    }
+    .sheet-backdrop.open { display: flex; }
+    .sheet {
+      width: 100%; max-height: 85dvh; overflow-y: auto;
+      background: var(--surface); border-top: 1px solid var(--border);
+      border-radius: 18px 18px 0 0; padding: 16px 16px calc(24px + env(safe-area-inset-bottom, 0px));
+      display: flex; flex-direction: column; gap: 12px;
+    }
+    .sheet-head { display: flex; justify-content: space-between; align-items: center; }
+
+    nav.bottom-nav {
+      position: fixed; bottom: 0; left: 0; right: 0;
+      height: calc(var(--nav-h) + env(safe-area-inset-bottom, 0px));
+      padding-bottom: env(safe-area-inset-bottom, 0px);
+      background: var(--surface); border-top: 1px solid var(--border);
+      display: grid; grid-template-columns: repeat(5, 1fr); z-index: 50;
+    }
+    nav.bottom-nav button {
+      background: none; border: none; color: var(--muted);
+      display: flex; flex-direction: column; align-items: center; justify-content: center;
+      gap: 3px; font-size: 11px; font-weight: 600; cursor: pointer;
+    }
+    nav.bottom-nav button .ico { font-size: 18px; line-height: 1; }
+    nav.bottom-nav button.active { color: var(--accent); }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header>
+      <div class="brand-wrap">
+        <img id="header-avatar" class="avatar-thumb" alt="Avatar" />
+        <div class="brand-text">
+          <div class="brand">🔮 CharGen Mobile</div>
+          <div id="active-card-sub" class="active-card-sub">No card loaded</div>
+        </div>
+      </div>
+      <div class="header-actions">
+        <button id="btn-open-library" class="icon-btn" title="Card Library">📚</button>
+        <button id="btn-save-card" class="icon-btn" title="Save Card">💾</button>
+        <div id="health-pill" class="pill">…</div>
+      </div>
+    </header>
+
+    <main>
+      <!-- @include "partials/mobile/tab-forge.html" -->
+      <!-- @include "partials/mobile/tab-editor.html" -->
+      <!-- @include "partials/mobile/tab-greetings.html" -->
+      <!-- @include "partials/mobile/tab-studio.html" -->
+      <!-- @include "partials/mobile/tab-more.html" -->
+    </main>
+
+    <nav class="bottom-nav">
+      <button class="active" data-tab="forge"><span class="ico">⚡</span><span>Forge</span></button>
+      <button data-tab="editor"><span class="ico">📝</span><span>Card</span></button>
+      <button data-tab="greetings"><span class="ico">💬</span><span>Greetings</span></button>
+      <button data-tab="studio"><span class="ico">🪄</span><span>Studio</span></button>
+      <button data-tab="more"><span class="ico">🧰</span><span>More</span></button>
+    </nav>
+  </div>
+
+  <!-- @include "partials/mobile/sheet-library.html" -->
+
+  <script type="module" src="/dist/mobile-bundle.js"></script>
+</body>
+</html>
