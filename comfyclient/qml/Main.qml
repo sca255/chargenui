@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Controls.Material
 import QtQuick.Layouts
+import QtQuick.Dialogs
 
 ApplicationWindow {
     id: root
@@ -296,6 +297,8 @@ ApplicationWindow {
         widthBox.value = (p.width !== undefined && p.width > 0) ? p.width : defW
         heightBox.value = (p.height !== undefined && p.height > 0) ? p.height : defH
         seedField.text = String(p.seed !== undefined ? p.seed : -1)
+        img2imgSwitch.checked = Boolean(p.img2img)
+        refImageField.text = p.ref_image || p.image_path || p.avatar_path || ""
     }
 
     function collectParams() {
@@ -314,6 +317,8 @@ ApplicationWindow {
             width: widthBox.value,
             height: heightBox.value,
             seed: isNaN(seed) ? -1 : seed,
+            img2img: img2imgSwitch.checked,
+            ref_image: refImageField.text.trim(),
             lora: loras
         }
     }
@@ -324,6 +329,8 @@ ApplicationWindow {
         nameField.text = ""
         purposeBox.editText = "avatar"
         loraField.text = ""
+        img2imgSwitch.checked = false
+        refImageField.text = ""
         root.applyDefaultLoras()
         var defaultWf = (root.defaultWorkflow && Object.keys(root.defaultWorkflow).length)
                         ? root.defaultWorkflow : {}
@@ -756,6 +763,8 @@ ApplicationWindow {
         if (!defs || defs.length === 0) {
             root.powerLoraRows = []
             loraField.text = ""
+        img2imgSwitch.checked = false
+        refImageField.text = ""
         root.applyDefaultLoras()
             return
         }
@@ -1794,6 +1803,59 @@ ApplicationWindow {
 
             Rectangle { Layout.fillWidth: true; height: 1; color: root.line }
 
+            Label { text: "Saved Workflows & Default LoRAs:"; color: root.muted; font.bold: true }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label { text: "Saved Workflow:"; color: root.muted }
+                ComboBox {
+                    id: settingsSavedWfBox
+                    Layout.fillWidth: true
+                    model: Object.keys(root.savedWorkflows || {}).sort()
+                }
+                Button {
+                    text: "Use as Default"
+                    enabled: settingsSavedWfBox.currentText.length > 0
+                    onClicked: {
+                        var name = settingsSavedWfBox.currentText
+                        var wf = (root.savedWorkflows || {})[name]
+                        if (wf) {
+                            rpc("set_settings", { default_workflow: wf }, function(s) {
+                                root.defaultWorkflow = s.default_workflow || wf
+                                root.selectedSavedWorkflowName = name
+                                workflowText.text = JSON.stringify(wf, null, 2)
+                                setStatus("Default workflow set to '" + name + "' ★", false)
+                            })
+                        }
+                    }
+                }
+            }
+            RowLayout {
+                Layout.fillWidth: true
+                spacing: 8
+                Label {
+                    Layout.fillWidth: true
+                    text: "Default LoRAs: " + ((root.defaultLoras && root.defaultLoras.length > 0)
+                        ? root.defaultLoras.map(function(x) { return (typeof x === "string") ? x : (x.lora + ":" + x.strength) }).join(", ")
+                        : "None (0 active by default)")
+                    color: root.muted
+                    elide: Text.ElideRight
+                }
+                Button {
+                    text: "Clear Default LoRAs"
+                    flat: true
+                    enabled: root.defaultLoras && root.defaultLoras.length > 0
+                    onClicked: {
+                        rpc("set_settings", { default_loras: [] }, function(s) {
+                            root.defaultLoras = []
+                            setStatus("Cleared default LoRAs", false)
+                        })
+                    }
+                }
+            }
+
+            Rectangle { Layout.fillWidth: true; height: 1; color: root.line }
+
             // LoRA Loader system configuration
             Label { text: "LoRA Loader System (Custom Node ID & Sample JSON):"; color: root.muted; font.bold: true }
 
@@ -2511,7 +2573,37 @@ ApplicationWindow {
                                                     font.pixelSize: 11
                                                     font.family: "monospace"
                                                     horizontalAlignment: Text.AlignHCenter
-                                                    Layout.preferredWidth: 38
+                                                    Layout.preferredWidth: 42
+                                                    visible: !strengthEdit.activeFocus
+                                                    MouseArea {
+                                                        anchors.fill: parent
+                                                        cursorShape: Qt.IBeamCursor
+                                                        onClicked: strengthEdit.forceActiveFocus()
+                                                    }
+                                                }
+                                                TextField {
+                                                    id: strengthEdit
+                                                    Layout.preferredWidth: 48
+                                                    Layout.preferredHeight: 22
+                                                    visible: activeFocus
+                                                    text: (typeof modelData.strength === "number" ? modelData.strength : 1.0).toFixed(2)
+                                                    font.pixelSize: 11
+                                                    font.family: "monospace"
+                                                    horizontalAlignment: Text.AlignHCenter
+                                                    padding: 2
+                                                    selectByMouse: true
+                                                    onAccepted: {
+                                                        var val = parseFloat(text)
+                                                        if (!isNaN(val)) {
+                                                            var next = root.powerLoraRows.slice()
+                                                            var r = Object.assign({}, next[index])
+                                                            r.strength = Math.round(val * 100) / 100
+                                                            next[index] = r
+                                                            root.powerLoraRows = next
+                                                            root.syncPowerLorasToField()
+                                                        }
+                                                        focus = false
+                                                    }
                                                 }
 
                                                 ToolButton {
@@ -2582,6 +2674,38 @@ ApplicationWindow {
                                     ToolTip.visible: hovered
                                     ToolTip.text: "Pick from installed LoRAs"
                                     onClicked: loraPickerPopup.open()
+                                }
+                            }
+
+                            // img2img Reference Row
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 6
+                                Switch {
+                                    id: img2imgSwitch
+                                    text: "img2img"
+                                    checked: false
+                                }
+                                TextField {
+                                    id: refImageField
+                                    Layout.fillWidth: true
+                                    enabled: img2imgSwitch.checked
+                                    placeholderText: "Reference / avatar image path for img2img..."
+                                    selectByMouse: true
+                                    color: "#ffffff"
+                                }
+                                Button {
+                                    text: "Browse"
+                                    enabled: img2imgSwitch.checked
+                                    onClicked: refImageDialog.open()
+                                }
+                            }
+                            FileDialog {
+                                id: refImageDialog
+                                title: "Select Reference Image for img2img"
+                                nameFilters: ["Images (*.png *.jpg *.jpeg *.webp *.avif)"]
+                                onAccepted: {
+                                    refImageField.text = selectedFile.toString().replace("file://", "")
                                 }
                             }
 

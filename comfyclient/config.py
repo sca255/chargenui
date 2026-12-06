@@ -10,6 +10,8 @@ import os
 import json
 import time
 import copy
+import base64
+import hashlib
 import random
 import tempfile
 import threading
@@ -77,6 +79,34 @@ DEFAULT_SETTINGS = {
         },
     },
 }
+
+
+def _externalize_data_url(val: Any, queue_path: str) -> Any:
+    """Writes data:image/...;base64,... blobs directly as AVIF files in data/outputs/ and returns a file:// URI."""
+    if not isinstance(val, str) or not val.startswith("data:image/") or ";base64," not in val:
+        return val
+    try:
+        import io
+        header, b64 = val.split(";base64,", 1)
+        raw = base64.b64decode(b64)
+        digest = hashlib.sha1(raw).hexdigest()[:16]
+        out_dir = os.path.join(os.path.dirname(os.path.abspath(queue_path)), "outputs")
+        os.makedirs(out_dir, exist_ok=True)
+        out_path = os.path.join(out_dir, f"cache_{digest}.avif")
+        if not os.path.exists(out_path):
+            try:
+                from PIL import Image
+                with Image.open(io.BytesIO(raw)) as img:
+                    img.save(out_path, format="AVIF", quality=80)
+            except Exception:
+                ext = "webp" if "webp" in header else ("jpg" if ("jpeg" in header or "jpg" in header) else "png")
+                out_path = os.path.join(out_dir, f"cache_{digest}.{ext}")
+                if not os.path.exists(out_path):
+                    with open(out_path, "wb") as f:
+                        f.write(raw)
+        return f"file://{out_path}"
+    except Exception:
+        return val
 
 
 class PromptQueue:
@@ -245,9 +275,9 @@ class PromptQueue:
 
         for k in ("avatarDataUrl", "greetingDataUrl", "greetingBgDataUrl", "greetingIndex", "createdAt"):
             if k in item:
-                out[k] = item[k]
+                out[k] = _externalize_data_url(item[k], self.path) if k.endswith("DataUrl") else item[k]
             elif k in old:
-                out[k] = old[k]
+                out[k] = _externalize_data_url(old[k], self.path) if k.endswith("DataUrl") else old[k]
 
         for k in RUNTIME_KEYS:
             if k in item:
