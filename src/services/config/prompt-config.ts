@@ -295,6 +295,26 @@ function loadActiveConfig(): PromptTemplateConfig {
     throw new Error("No prompt configuration files found in config/ directory!");
   }
 
+  const fr: any = loaded?.fieldRenderers;
+  if (fr && (fr.aliChatAndAlts || fr.exampleMessagesAndAlts?.aliChatRule !== undefined)) {
+    const legacy = fr.aliChatAndAlts || {};
+    const current = fr.exampleMessagesAndAlts || {};
+    fr.exampleMessagesAndAlts = {
+      guidance:
+        typeof current.guidance === "string" && current.guidance.trim()
+          ? current.guidance
+          : (legacy.guidance || "Write example messages (<START>) and alternate greetings."),
+      exampleMessagesRule:
+        typeof current.exampleMessagesRule === "string" && current.exampleMessagesRule.trim()
+          ? current.exampleMessagesRule
+          : (legacy.aliChatRule || current.aliChatRule || ""),
+      altGreetingsRule:
+        typeof current.altGreetingsRule === "string" && current.altGreetingsRule.trim()
+          ? current.altGreetingsRule
+          : (legacy.altGreetingsRule || ""),
+    };
+  }
+
   cachedConfig = loaded;
   return cachedConfig;
 }
