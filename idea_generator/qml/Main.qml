@@ -239,20 +239,93 @@ ApplicationWindow {
     property int currentTab: 0 // 0 = Studio Forge, 1 = Natural Language AI, 2 = AI Agent, 3 = Grimoire & Queue
     property string currentAgentMode: "character" // "character" | "era"
     property var naturalIdea: null
-    property string nlAttachedVisionImage: ""
-    onNlAttachedVisionImageChanged: {
-        if (!nlAttachedVisionImage || nlAttachedVisionImage.length === 0) {
-            nlAttachedVisionImageNotes = "";
-        }
-    }
+    property var nlAttachedVisionImages: []
+    readonly property string nlAttachedVisionImage: nlAttachedVisionImages.length > 0 ? nlAttachedVisionImages[0] : ""
     property string nlAttachedVisionImageNotes: ""
-    property string agentAttachedVisionImage: ""
-    onAgentAttachedVisionImageChanged: {
-        if (!agentAttachedVisionImage || agentAttachedVisionImage.length === 0) {
-            agentAttachedVisionImageNotes = "";
-        }
-    }
+    property var agentAttachedVisionImages: []
+    readonly property string agentAttachedVisionImage: agentAttachedVisionImages.length > 0 ? agentAttachedVisionImages[0] : ""
     property string agentAttachedVisionImageNotes: ""
+
+    function toMediaUrl(p) {
+        if (!p || typeof p !== "string") return "";
+        var s = p.trim();
+        if (!s) return "";
+        if (s.indexOf("file://") === 0 || s.indexOf("http://") === 0 || s.indexOf("https://") === 0 || s.indexOf("data:") === 0 || s.indexOf("qrc:") === 0) {
+            return s;
+        }
+        if (s.indexOf("/") === 0) {
+            return "file://" + s;
+        }
+        return s;
+    }
+
+    function normalizeMediaRef(p) {
+        if (!p) return "";
+        var s = p.toString().trim();
+        if (!s) return "";
+        if (s.indexOf("file://") === 0) {
+            return decodeURIComponent(s.slice(7));
+        }
+        return s;
+    }
+
+    function isMediaInList(url, list) {
+        if (!url || !list || list.length === 0) return false;
+        var normTarget = normalizeMediaRef(url);
+        for (var i = 0; i < list.length; i++) {
+            if (list[i] === url || normalizeMediaRef(list[i]) === normTarget || toMediaUrl(list[i]) === url) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    function _appendUniqueMedia(existingList, newItems) {
+        var next = existingList ? existingList.slice() : [];
+        var arr = Array.isArray(newItems) ? newItems : [newItems];
+        for (var i = 0; i < arr.length; i++) {
+            var item = arr[i] ? arr[i].toString().trim() : "";
+            if (!item) continue;
+            if (!isMediaInList(item, next)) {
+                next.push(item);
+            }
+        }
+        return next;
+    }
+
+    function addNlVisionImages(urlsOrPaths) {
+        nlAttachedVisionImages = _appendUniqueMedia(nlAttachedVisionImages, urlsOrPaths);
+    }
+
+    function removeNlVisionImageAt(idx) {
+        if (idx < 0 || idx >= nlAttachedVisionImages.length) return;
+        var next = nlAttachedVisionImages.slice();
+        next.splice(idx, 1);
+        nlAttachedVisionImages = next;
+        if (next.length === 0) nlAttachedVisionImageNotes = "";
+    }
+
+    function clearNlVisionImages() {
+        nlAttachedVisionImages = [];
+        nlAttachedVisionImageNotes = "";
+    }
+
+    function addAgentVisionImages(urlsOrPaths) {
+        agentAttachedVisionImages = _appendUniqueMedia(agentAttachedVisionImages, urlsOrPaths);
+    }
+
+    function removeAgentVisionImageAt(idx) {
+        if (idx < 0 || idx >= agentAttachedVisionImages.length) return;
+        var next = agentAttachedVisionImages.slice();
+        next.splice(idx, 1);
+        agentAttachedVisionImages = next;
+        if (next.length === 0) agentAttachedVisionImageNotes = "";
+    }
+
+    function clearAgentVisionImages() {
+        agentAttachedVisionImages = [];
+        agentAttachedVisionImageNotes = "";
+    }
     property string previewZoomImageUrl: ""
     property var agentIdea: null
     property var prevAgentIdea: null
@@ -352,19 +425,18 @@ ApplicationWindow {
     }
 
     function sendAgentChatMessage(msg) {
-        if ((!msg || msg.trim().length === 0) && (!root.agentAttachedVisionImage || root.agentAttachedVisionImage.length === 0)) return;
+        if ((!msg || msg.trim().length === 0) && root.agentAttachedVisionImages.length === 0) return;
         if (root.isGenerating) return;
         if (typeof backend !== "undefined" && backend) {
             var temp = (typeof agentTempSlider !== "undefined" && agentTempSlider) ? agentTempSlider.value : 0.85;
-            var media = root.agentAttachedVisionImage || "";
+            var media = root.agentAttachedVisionImages.length > 0 ? JSON.stringify(root.agentAttachedVisionImages) : "";
             var rawNotes = (root.agentAttachedVisionImageNotes || "").trim();
             if (rawNotes.length > 0) {
                 var notesText = "[VISUAL SEED DETAILS & CONTEXT]:\n" + rawNotes;
                 msg = msg ? (msg + "\n\n" + notesText) : notesText;
             }
             backend.sendAgentMessage(msg ? msg.trim() : "", temp, media, rawNotes);
-            root.agentAttachedVisionImage = "";
-            root.agentAttachedVisionImageNotes = "";
+            root.clearAgentVisionImages();
         }
     }
 
@@ -441,9 +513,14 @@ ApplicationWindow {
                 if (root.naturalIdea && root.naturalIdea.origin_prompt) {
                     nlPromptArea.text = root.naturalIdea.origin_prompt;
                 }
-                if (root.naturalIdea && root.naturalIdea.visual_seed_image) {
-                    root.nlAttachedVisionImage = root.naturalIdea.visual_seed_image;
-                    root.nlAttachedVisionImageNotes = root.naturalIdea.visual_seed_notes || "";
+                if (root.naturalIdea) {
+                    if (Array.isArray(root.naturalIdea.visual_seed_images) && root.naturalIdea.visual_seed_images.length > 0) {
+                        root.nlAttachedVisionImages = root.naturalIdea.visual_seed_images.slice();
+                        root.nlAttachedVisionImageNotes = root.naturalIdea.visual_seed_notes || "";
+                    } else if (root.naturalIdea.visual_seed_image) {
+                        root.nlAttachedVisionImages = [root.naturalIdea.visual_seed_image];
+                        root.nlAttachedVisionImageNotes = root.naturalIdea.visual_seed_notes || "";
+                    }
                 }
             } catch(e) {
                 console.error("Failed to parse natural idea JSON: " + e);
@@ -460,8 +537,11 @@ ApplicationWindow {
                         root.prevAgentIdea = JSON.parse(JSON.stringify(root.agentIdea));
                     }
                     root.agentIdea = parsed;
-                    if (parsed.visual_seed_image) {
-                        root.agentAttachedVisionImage = parsed.visual_seed_image;
+                    if (Array.isArray(parsed.visual_seed_images) && parsed.visual_seed_images.length > 0) {
+                        root.agentAttachedVisionImages = parsed.visual_seed_images.slice();
+                        root.agentAttachedVisionImageNotes = parsed.visual_seed_notes || "";
+                    } else if (parsed.visual_seed_image) {
+                        root.agentAttachedVisionImages = [parsed.visual_seed_image];
                         root.agentAttachedVisionImageNotes = parsed.visual_seed_notes || "";
                     }
                 }
@@ -596,9 +676,14 @@ ApplicationWindow {
                 var charRaw = backend.getActiveAgentCharacterJson();
                 if (charRaw && charRaw !== "{}") {
                     root.agentIdea = JSON.parse(charRaw);
-                    if (root.agentIdea && root.agentIdea.visual_seed_image) {
-                        root.agentAttachedVisionImage = root.agentIdea.visual_seed_image;
-                        root.agentAttachedVisionImageNotes = root.agentIdea.visual_seed_notes || "";
+                    if (root.agentIdea) {
+                        if (Array.isArray(root.agentIdea.visual_seed_images) && root.agentIdea.visual_seed_images.length > 0) {
+                            root.agentAttachedVisionImages = root.agentIdea.visual_seed_images.slice();
+                            root.agentAttachedVisionImageNotes = root.agentIdea.visual_seed_notes || "";
+                        } else if (root.agentIdea.visual_seed_image) {
+                            root.agentAttachedVisionImages = [root.agentIdea.visual_seed_image];
+                            root.agentAttachedVisionImageNotes = root.agentIdea.visual_seed_notes || "";
+                        }
                     }
                 }
                 // Restore tool steps if any
@@ -3825,18 +3910,18 @@ ApplicationWindow {
                             Rectangle {
                                 id: nlVisionDropzone
                                 Layout.fillWidth: true
-                                implicitHeight: root.nlAttachedVisionImage ? 76 : 42
+                                implicitHeight: root.nlAttachedVisionImages.length > 0 ? 82 : 42
                                 radius: 8
-                                color: nlVisionDropArea.containsDrag ? "#3b0764" : (root.nlAttachedVisionImage ? "#1e1b4b" : "#1e293b")
-                                border.color: root.nlAttachedVisionImage ? "#a855f7" : (nlVisionDropArea.containsDrag ? "#c084fc" : "#334155")
-                                border.width: root.nlAttachedVisionImage ? 1.5 : 1
+                                color: nlVisionDropArea.containsDrag ? "#3b0764" : (root.nlAttachedVisionImages.length > 0 ? "#1e1b4b" : "#1e293b")
+                                border.color: root.nlAttachedVisionImages.length > 0 ? "#a855f7" : (nlVisionDropArea.containsDrag ? "#c084fc" : "#334155")
+                                border.width: root.nlAttachedVisionImages.length > 0 ? 1.5 : 1
 
                                 DropArea {
                                     id: nlVisionDropArea
                                     anchors.fill: parent
                                     onDropped: function(drop) {
                                         if (drop.hasUrls && drop.urls.length > 0) {
-                                            root.nlAttachedVisionImage = drop.urls[0];
+                                            root.addNlVisionImages(drop.urls);
                                         }
                                     }
                                 }
@@ -3844,79 +3929,135 @@ ApplicationWindow {
                                 RowLayout {
                                     anchors.fill: parent
                                     anchors.margins: 6
-                                    spacing: 10
+                                    spacing: 8
 
-                                    // Preview thumbnail or icon
+                                    // Empty state icon
                                     Rectangle {
-                                        id: nlThumbBox
-                                        width: root.nlAttachedVisionImage ? 64 : 28
-                                        height: root.nlAttachedVisionImage ? 64 : 28
+                                        visible: root.nlAttachedVisionImages.length === 0
+                                        width: 28
+                                        height: 28
                                         radius: 6
                                         color: "#0f172a"
-                                        clip: true
-                                        border.color: nlThumbMa.containsMouse ? "#c084fc" : (root.nlAttachedVisionImage ? "#a855f7" : "#334155")
-                                        border.width: nlThumbMa.containsMouse ? 2 : 1
-
-                                        Image {
-                                            anchors.fill: parent
-                                            source: root.nlAttachedVisionImage
-                                            fillMode: Image.PreserveAspectCrop
-                                            visible: root.nlAttachedVisionImage.length > 0
-                                        }
-
-                                        // Hover zoom icon indicator
-                                        Rectangle {
-                                            anchors.fill: parent
-                                            color: "#80000000"
-                                            visible: root.nlAttachedVisionImage.length > 0 && nlThumbMa.containsMouse
-                                            Text {
-                                                anchors.centerIn: parent
-                                                text: "🔍"
-                                                font.pixelSize: 16
-                                            }
-                                        }
-
+                                        border.color: "#334155"
+                                        border.width: 1
                                         Text {
                                             anchors.centerIn: parent
                                             text: "📷"
                                             font.pixelSize: 14
-                                            visible: !root.nlAttachedVisionImage
                                         }
+                                    }
 
-                                        MouseArea {
-                                            id: nlThumbMa
-                                            anchors.fill: parent
-                                            hoverEnabled: true
-                                            cursorShape: root.nlAttachedVisionImage ? Qt.PointingHandCursor : Qt.ArrowCursor
-                                            onClicked: {
-                                                if (root.nlAttachedVisionImage) {
-                                                    root.previewZoomImageUrl = root.nlAttachedVisionImage;
+                                    // Multi-image horizontal thumbnail strip
+                                    Flickable {
+                                        visible: root.nlAttachedVisionImages.length > 0
+                                        Layout.fillWidth: true
+                                        Layout.preferredHeight: 68
+                                        contentWidth: nlThumbsRow.implicitWidth
+                                        contentHeight: 68
+                                        clip: true
+                                        boundsBehavior: Flickable.StopAtBounds
+
+                                        Row {
+                                            id: nlThumbsRow
+                                            spacing: 6
+                                            height: 68
+
+                                            Repeater {
+                                                model: root.nlAttachedVisionImages
+                                                delegate: Rectangle {
+                                                    width: 64
+                                                    height: 64
+                                                    anchors.verticalCenter: parent.verticalCenter
+                                                    radius: 6
+                                                    color: "#0f172a"
+                                                    clip: true
+                                                    border.color: nlThumbItemMa.containsMouse ? "#c084fc" : "#a855f7"
+                                                    border.width: nlThumbItemMa.containsMouse ? 2 : 1
+
+                                                    Image {
+                                                        anchors.fill: parent
+                                                        source: root.toMediaUrl(modelData)
+                                                        fillMode: Image.PreserveAspectCrop
+                                                    }
+
+                                                    Rectangle {
+                                                        anchors.fill: parent
+                                                        color: "#66000000"
+                                                        visible: nlThumbItemMa.containsMouse
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: "🔍"
+                                                            font.pixelSize: 15
+                                                        }
+                                                    }
+
+                                                    MouseArea {
+                                                        id: nlThumbItemMa
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: root.previewZoomImageUrl = root.toMediaUrl(modelData)
+                                                    }
+
+                                                    // Per-thumbnail remove badge
+                                                    Rectangle {
+                                                        width: 18
+                                                        height: 18
+                                                        radius: 9
+                                                        anchors.top: parent.top
+                                                        anchors.right: parent.right
+                                                        anchors.margins: 2
+                                                        color: nlThumbDelMa.containsMouse ? "#dc2626" : "#b37f1d1d"
+                                                        border.color: "#fecaca"
+                                                        border.width: 1
+                                                        Text {
+                                                            anchors.centerIn: parent
+                                                            text: "✕"
+                                                            color: "#ffffff"
+                                                            font.pixelSize: 9
+                                                            font.bold: true
+                                                        }
+                                                        MouseArea {
+                                                            id: nlThumbDelMa
+                                                            anchors.fill: parent
+                                                            hoverEnabled: true
+                                                            cursorShape: Qt.PointingHandCursor
+                                                            onClicked: root.removeNlVisionImageAt(index)
+                                                        }
+                                                    }
                                                 }
                                             }
                                         }
                                     }
 
                                     ColumnLayout {
+                                        visible: root.nlAttachedVisionImages.length === 0
                                         Layout.fillWidth: true
                                         spacing: 2
 
-                                        RowLayout {
-                                            spacing: 6
-                                            Text {
-                                                text: root.nlAttachedVisionImage ? (root.isVideoUrl(root.nlAttachedVisionImage) ? "🎬 Video Seed Attached (4 Frames)" : "👁️ Visual Seed Attached") : "Attach Media / Video Reference (Drop or Paste)"
-                                                font.bold: true
-                                                font.pixelSize: 11
-                                                color: root.nlAttachedVisionImage ? "#c084fc" : "#e2e8f0"
-                                            }
+                                        Text {
+                                            text: "Attach Media / Video References (Drop, Paste, or Multi-Select)"
+                                            font.bold: true
+                                            font.pixelSize: 11
+                                            color: "#e2e8f0"
                                         }
 
                                         Text {
-                                            text: root.nlAttachedVisionImage ? (root.nlAttachedVisionImage.split("/").pop()) : "Drag & drop art/video here, paste with Ctrl+V, or browse"
+                                            text: "Drag & drop one or more art/videos here, paste, or browse"
                                             font.pixelSize: 10
-                                            color: root.nlAttachedVisionImage ? "#38bdf8" : "#94a3b8"
+                                            color: "#94a3b8"
                                             elide: Text.ElideMiddle
                                             Layout.fillWidth: true
                                         }
+                                    }
+
+                                    // Count badge when attached
+                                    Text {
+                                        visible: root.nlAttachedVisionImages.length > 0
+                                        text: root.nlAttachedVisionImages.length + (root.nlAttachedVisionImages.length === 1 ? " ref" : " refs")
+                                        font.pixelSize: 10
+                                        font.bold: true
+                                        color: "#c084fc"
                                     }
 
                                     // Paste from clipboard button
@@ -3939,8 +4080,8 @@ ApplicationWindow {
                                             if (typeof backend !== "undefined" && backend) {
                                                 var p = backend.pasteMediaFromClipboard();
                                                 if (p && p.length > 0) {
-                                                    root.nlAttachedVisionImage = p;
-                                                    root.toastText = "📋 Pasted media from clipboard!";
+                                                    root.addNlVisionImages(p);
+                                                    root.toastText = "📋 Pasted media into Natural Language!";
                                                     toastAnim.restart();
                                                 } else {
                                                     root.toastText = "⚠️ No image or video in clipboard.";
@@ -3952,7 +4093,7 @@ ApplicationWindow {
 
                                     // Browse button
                                     Button {
-                                        text: root.nlAttachedVisionImage ? "Change" : "Browse"
+                                        text: root.nlAttachedVisionImages.length > 0 ? "+ Add" : "Browse"
                                         implicitHeight: 28
                                         background: Rectangle {
                                             radius: 6
@@ -3969,10 +4110,10 @@ ApplicationWindow {
                                         onClicked: nlVisionFileDialog.open()
                                     }
 
-                                    // Remove button if attached
+                                    // Remove all button if attached
                                     Button {
                                         text: "✕"
-                                        visible: root.nlAttachedVisionImage.length > 0
+                                        visible: root.nlAttachedVisionImages.length > 0
                                         implicitHeight: 28
                                         implicitWidth: 28
                                         background: Rectangle {
@@ -3987,10 +4128,7 @@ ApplicationWindow {
                                             horizontalAlignment: Text.AlignHCenter
                                             verticalAlignment: Text.AlignVCenter
                                         }
-                                        onClicked: {
-                                            root.nlAttachedVisionImage = "";
-                                            root.nlAttachedVisionImageNotes = "";
-                                        }
+                                        onClicked: root.clearNlVisionImages()
                                     }
                                 }
 
@@ -3998,7 +4136,7 @@ ApplicationWindow {
                                     anchors.fill: parent
                                     z: -1
                                     cursorShape: Qt.PointingHandCursor
-                                    onClicked: if (!root.nlAttachedVisionImage) nlVisionFileDialog.open()
+                                    onClicked: if (root.nlAttachedVisionImages.length === 0) nlVisionFileDialog.open()
                                 }
                             }
 
@@ -4865,10 +5003,10 @@ ApplicationWindow {
                                             root.selectedEra
                                         );
                                     } else {
-                                        if (root.nlAttachedVisionImage && root.nlAttachedVisionImage.length > 0) {
+                                        if (root.nlAttachedVisionImages.length > 0) {
                                             backend.brainstormNaturalLanguageWithVision(
                                                 nlPromptArea.text.trim(),
-                                                root.nlAttachedVisionImage,
+                                                JSON.stringify(root.nlAttachedVisionImages),
                                                 root.selectedFocusMode,
                                                 root.getEffectiveIntensity(),
                                                 nlTempSlider.value,
@@ -5022,7 +5160,10 @@ ApplicationWindow {
                                 onClicked: {
                                     if (root.naturalIdea && typeof backend !== "undefined" && backend) {
                                         var ideaCopy = Object.assign({}, root.naturalIdea);
-                                        if (root.nlAttachedVisionImage) ideaCopy.visual_seed_image = root.nlAttachedVisionImage;
+                                        if (root.nlAttachedVisionImages.length > 0) {
+                                            ideaCopy.visual_seed_images = root.nlAttachedVisionImages.slice();
+                                            ideaCopy.visual_seed_image = root.nlAttachedVisionImages[0];
+                                        }
                                         if (root.nlAttachedVisionImageNotes && root.nlAttachedVisionImageNotes.trim()) ideaCopy.visual_seed_notes = root.nlAttachedVisionImageNotes.trim();
                                         var raw = JSON.stringify(ideaCopy);
                                         var id = backend.addToGrimoire(raw, "natural_language", nlPromptArea.text.trim());
@@ -6507,21 +6648,21 @@ ApplicationWindow {
                             }
                         }
 
-                        // Agent Media Attachment Strip (Image or Video)
+                        // Agent Media Attachment Strip (Images or Videos)
                         Rectangle {
                             Layout.fillWidth: true
-                            height: root.agentAttachedVisionImage.length > 0 ? 54 : 34
+                            height: root.agentAttachedVisionImages.length > 0 ? 58 : 34
                             radius: 6
-                            color: agentDropArea.containsDrag ? "#3b0764" : (root.agentAttachedVisionImage ? "#1e1b4b" : "#0f172a")
-                            border.color: root.agentAttachedVisionImage ? "#818cf8" : (agentDropArea.containsDrag ? "#c084fc" : "#334155")
-                            border.width: root.agentAttachedVisionImage ? 1.5 : 1
+                            color: agentDropArea.containsDrag ? "#3b0764" : (root.agentAttachedVisionImages.length > 0 ? "#1e1b4b" : "#0f172a")
+                            border.color: root.agentAttachedVisionImages.length > 0 ? "#818cf8" : (agentDropArea.containsDrag ? "#c084fc" : "#334155")
+                            border.width: root.agentAttachedVisionImages.length > 0 ? 1.5 : 1
 
                             DropArea {
                                 id: agentDropArea
                                 anchors.fill: parent
                                 onDropped: function(drop) {
                                     if (drop.hasUrls && drop.urls.length > 0) {
-                                        root.agentAttachedVisionImage = drop.urls[0];
+                                        root.addAgentVisionImages(drop.urls);
                                     }
                                 }
                             }
@@ -6531,34 +6672,87 @@ ApplicationWindow {
                                 anchors.margins: 6
                                 spacing: 8
 
-                                // Thumbnail preview if attached
-                                Rectangle {
-                                    visible: root.agentAttachedVisionImage.length > 0
-                                    width: 42
-                                    height: 42
-                                    radius: 4
-                                    color: "#030712"
+                                // Multi-thumbnail strip if attached
+                                Flickable {
+                                    visible: root.agentAttachedVisionImages.length > 0
+                                    Layout.fillWidth: true
+                                    Layout.preferredHeight: 46
+                                    contentWidth: agentThumbsRow.implicitWidth
+                                    contentHeight: 46
                                     clip: true
-                                    Image {
-                                        anchors.fill: parent
-                                        source: root.agentAttachedVisionImage
-                                        fillMode: Image.PreserveAspectCrop
-                                    }
-                                    MouseArea {
-                                        anchors.fill: parent
-                                        cursorShape: Qt.PointingHandCursor
-                                        onClicked: root.previewZoomImageUrl = root.agentAttachedVisionImage
+                                    boundsBehavior: Flickable.StopAtBounds
+
+                                    Row {
+                                        id: agentThumbsRow
+                                        spacing: 6
+                                        height: 46
+
+                                        Repeater {
+                                            model: root.agentAttachedVisionImages
+                                            delegate: Rectangle {
+                                                width: 42
+                                                height: 42
+                                                anchors.verticalCenter: parent.verticalCenter
+                                                radius: 4
+                                                color: "#030712"
+                                                clip: true
+                                                border.color: agentThumbItemMa.containsMouse ? "#c084fc" : "#818cf8"
+                                                border.width: 1
+                                                Image {
+                                                    anchors.fill: parent
+                                                    source: root.toMediaUrl(modelData)
+                                                    fillMode: Image.PreserveAspectCrop
+                                                }
+                                                MouseArea {
+                                                    id: agentThumbItemMa
+                                                    anchors.fill: parent
+                                                    hoverEnabled: true
+                                                    cursorShape: Qt.PointingHandCursor
+                                                    onClicked: root.previewZoomImageUrl = root.toMediaUrl(modelData)
+                                                }
+                                                Rectangle {
+                                                    width: 15
+                                                    height: 15
+                                                    radius: 7.5
+                                                    anchors.top: parent.top
+                                                    anchors.right: parent.right
+                                                    anchors.margins: 1
+                                                    color: agentThumbDelMa.containsMouse ? "#dc2626" : "#b37f1d1d"
+                                                    Text {
+                                                        anchors.centerIn: parent
+                                                        text: "✕"
+                                                        color: "#ffffff"
+                                                        font.pixelSize: 8
+                                                        font.bold: true
+                                                    }
+                                                    MouseArea {
+                                                        id: agentThumbDelMa
+                                                        anchors.fill: parent
+                                                        hoverEnabled: true
+                                                        cursorShape: Qt.PointingHandCursor
+                                                        onClicked: root.removeAgentVisionImageAt(index)
+                                                    }
+                                                }
+                                            }
+                                        }
                                     }
                                 }
 
                                 Text {
-                                    text: root.agentAttachedVisionImage.length > 0
-                                        ? (root.isVideoUrl(root.agentAttachedVisionImage) ? "🎬 Video Attached: " : "👁️ Media Attached: ") + root.agentAttachedVisionImage.split("/").pop()
-                                        : "📎 Attach or Paste Media Reference (Image/Video)"
+                                    visible: root.agentAttachedVisionImages.length === 0
+                                    text: "📎 Attach or Paste Media References (Images/Videos)"
                                     font.pixelSize: 10
-                                    color: root.agentAttachedVisionImage ? "#38bdf8" : "#94a3b8"
+                                    color: "#94a3b8"
                                     Layout.fillWidth: true
                                     elide: Text.ElideMiddle
+                                }
+
+                                Text {
+                                    visible: root.agentAttachedVisionImages.length > 0
+                                    text: root.agentAttachedVisionImages.length + (root.agentAttachedVisionImages.length === 1 ? " ref" : " refs")
+                                    font.pixelSize: 10
+                                    font.bold: true
+                                    color: "#818cf8"
                                 }
 
                                 // Paste Button
@@ -6582,7 +6776,7 @@ ApplicationWindow {
                                         if (typeof backend !== "undefined" && backend) {
                                             var p = backend.pasteMediaFromClipboard();
                                             if (p && p.length > 0) {
-                                                root.agentAttachedVisionImage = p;
+                                                root.addAgentVisionImages(p);
                                                 root.toastText = "📋 Pasted media into Agent!";
                                                 toastAnim.restart();
                                             } else {
@@ -6595,7 +6789,7 @@ ApplicationWindow {
 
                                 // Browse Button
                                 Button {
-                                    text: root.agentAttachedVisionImage ? "Change" : "Browse"
+                                    text: root.agentAttachedVisionImages.length > 0 ? "+ Add" : "Browse"
                                     implicitHeight: 24
                                     background: Rectangle {
                                         radius: 4
@@ -6613,9 +6807,9 @@ ApplicationWindow {
                                     onClicked: agentVisionFileDialog.open()
                                 }
 
-                                // Clear Button
+                                // Clear All Button
                                 Button {
-                                    visible: root.agentAttachedVisionImage.length > 0
+                                    visible: root.agentAttachedVisionImages.length > 0
                                     text: "✕"
                                     implicitHeight: 24
                                     implicitWidth: 24
@@ -6631,10 +6825,7 @@ ApplicationWindow {
                                         horizontalAlignment: Text.AlignHCenter
                                         verticalAlignment: Text.AlignVCenter
                                     }
-                                    onClicked: {
-                                        root.agentAttachedVisionImage = "";
-                                        root.agentAttachedVisionImageNotes = "";
-                                    }
+                                    onClicked: root.clearAgentVisionImages()
                                 }
                             }
                         }
@@ -6900,7 +7091,10 @@ ApplicationWindow {
                                 onClicked: {
                                     if (root.agentIdea && typeof backend !== "undefined" && backend) {
                                         var ideaCopy = Object.assign({}, root.agentIdea);
-                                        if (root.agentAttachedVisionImage) ideaCopy.visual_seed_image = root.agentAttachedVisionImage;
+                                        if (root.agentAttachedVisionImages.length > 0) {
+                                            ideaCopy.visual_seed_images = root.agentAttachedVisionImages.slice();
+                                            ideaCopy.visual_seed_image = root.agentAttachedVisionImages[0];
+                                        }
                                         if (root.agentAttachedVisionImageNotes && root.agentAttachedVisionImageNotes.trim()) ideaCopy.visual_seed_notes = root.agentAttachedVisionImageNotes.trim();
                                         var raw = JSON.stringify(ideaCopy);
                                         var id = backend.addToGrimoire(raw, "agent");
@@ -9923,19 +10117,21 @@ ApplicationWindow {
 
     FileDialog {
         id: nlVisionFileDialog
-        title: "Select Character Portrait, Concept Art, or Video"
+        title: "Select Character Portraits, Concept Art, or Videos"
+        fileMode: FileDialog.OpenFiles
         nameFilters: ["Media Files (*.png *.jpg *.jpeg *.webp *.avif *.mp4 *.mkv *.webm *.mov *.avi)", "Images (*.png *.jpg *.jpeg *.webp *.avif)", "Videos (*.mp4 *.mkv *.webm *.mov *.avi)", "All Files (*)"]
         onAccepted: {
-            root.nlAttachedVisionImage = selectedFile.toString();
+            root.addNlVisionImages(selectedFiles);
         }
     }
 
     FileDialog {
         id: agentVisionFileDialog
-        title: "Select Media Reference for AI Agent"
+        title: "Select Media References for AI Agent"
+        fileMode: FileDialog.OpenFiles
         nameFilters: ["Media Files (*.png *.jpg *.jpeg *.webp *.avif *.mp4 *.mkv *.webm *.mov *.avi)", "Images (*.png *.jpg *.jpeg *.webp *.avif)", "Videos (*.mp4 *.mkv *.webm *.mov *.avi)", "All Files (*)"]
         onAccepted: {
-            root.agentAttachedVisionImage = selectedFile.toString();
+            root.addAgentVisionImages(selectedFiles);
         }
     }
 
@@ -10043,8 +10239,8 @@ ApplicationWindow {
                 ColumnLayout {
                     Layout.fillWidth: true
                     spacing: 4
-                    visible: (root.nlAttachedVisionImage.length > 0 && root.previewZoomImageUrl === root.nlAttachedVisionImage) ||
-                             (root.agentAttachedVisionImage.length > 0 && root.previewZoomImageUrl === root.agentAttachedVisionImage)
+                    visible: root.isMediaInList(root.previewZoomImageUrl, root.nlAttachedVisionImages) ||
+                             root.isMediaInList(root.previewZoomImageUrl, root.agentAttachedVisionImages)
 
                     RowLayout {
                         Layout.fillWidth: true
@@ -10056,9 +10252,9 @@ ApplicationWindow {
                         }
                         Item { Layout.fillWidth: true }
                         Text {
-                            text: (root.previewZoomImageUrl === root.nlAttachedVisionImage ? root.nlAttachedVisionImageNotes : root.agentAttachedVisionImageNotes).trim().length > 0 ? "Saved with image" : "Unset"
+                            text: (root.isMediaInList(root.previewZoomImageUrl, root.nlAttachedVisionImages) ? root.nlAttachedVisionImageNotes : root.agentAttachedVisionImageNotes).trim().length > 0 ? "Saved with image" : "Unset"
                             font.pixelSize: 10
-                            color: (root.previewZoomImageUrl === root.nlAttachedVisionImage ? root.nlAttachedVisionImageNotes : root.agentAttachedVisionImageNotes).trim().length > 0 ? "#34d399" : "#64748b"
+                            color: (root.isMediaInList(root.previewZoomImageUrl, root.nlAttachedVisionImages) ? root.nlAttachedVisionImageNotes : root.agentAttachedVisionImageNotes).trim().length > 0 ? "#34d399" : "#64748b"
                         }
                     }
 
@@ -10081,9 +10277,9 @@ ApplicationWindow {
                                 repeat: false
                                 onTriggered: {
                                     if (typeof backend === "undefined" || !backend) return;
-                                    if (root.previewZoomImageUrl === root.nlAttachedVisionImage && root.naturalIdea && root.naturalIdea.name) {
+                                    if (root.isMediaInList(root.previewZoomImageUrl, root.nlAttachedVisionImages) && root.naturalIdea && root.naturalIdea.name) {
                                         backend.updateGrimoireVisualSeedNotes(root.naturalIdea.name, root.naturalIdea.premise || "", root.nlAttachedVisionImageNotes);
-                                    } else if (root.previewZoomImageUrl === root.agentAttachedVisionImage && root.agentIdea && root.agentIdea.name) {
+                                    } else if (root.isMediaInList(root.previewZoomImageUrl, root.agentAttachedVisionImages) && root.agentIdea && root.agentIdea.name) {
                                         backend.updateGrimoireVisualSeedNotes(root.agentIdea.name, root.agentIdea.premise || "", root.agentAttachedVisionImageNotes);
                                     }
                                 }
@@ -10091,7 +10287,7 @@ ApplicationWindow {
 
                             TextArea {
                                 id: imgNotesInput
-                                text: root.previewZoomImageUrl === root.nlAttachedVisionImage ? root.nlAttachedVisionImageNotes : root.agentAttachedVisionImageNotes
+                                text: root.isMediaInList(root.previewZoomImageUrl, root.nlAttachedVisionImages) ? root.nlAttachedVisionImageNotes : root.agentAttachedVisionImageNotes
                                 placeholderText: "Specify details about this media (e.g. artist source, specific species markers, hidden scars, era context, weapon names, alternate outfit cues)..."
                                 placeholderTextColor: "#64748b"
                                 color: "#f8fafc"
@@ -10099,11 +10295,11 @@ ApplicationWindow {
                                 wrapMode: TextArea.Wrap
                                 selectByMouse: true
                                 onTextChanged: {
-                                    if (root.previewZoomImageUrl === root.nlAttachedVisionImage) {
+                                    if (root.isMediaInList(root.previewZoomImageUrl, root.nlAttachedVisionImages)) {
                                         root.nlAttachedVisionImageNotes = text;
                                         if (root.naturalIdea) root.naturalIdea.visual_seed_notes = text.trim();
                                         saveVisualNotesTimer.restart();
-                                    } else if (root.previewZoomImageUrl === root.agentAttachedVisionImage) {
+                                    } else if (root.isMediaInList(root.previewZoomImageUrl, root.agentAttachedVisionImages)) {
                                         root.agentAttachedVisionImageNotes = text;
                                         if (root.agentIdea) root.agentIdea.visual_seed_notes = text.trim();
                                         saveVisualNotesTimer.restart();

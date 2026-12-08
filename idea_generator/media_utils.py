@@ -198,3 +198,176 @@ def extract_fallback_keyframes(video_path: str, max_frames: int = 4) -> List[Dic
                     pass
 
     return frames
+
+
+def detect_ext_from_bytes(data: bytes, fallback_mime: str = "") -> str:
+    """Detects image/video extension from magic bytes, falling back to MIME subtype."""
+    if len(data) >= 8 and data[:4] == b"\x89PNG":
+        return ".png"
+    if len(data) >= 3 and data[:3] == b"\xff\xd8\xff":
+        return ".jpg"
+    if len(data) >= 12 and data[:4] == b"RIFF" and data[8:12] == b"WEBP":
+        return ".webp"
+    if len(data) >= 12 and data[4:8] == b"ftyp":
+        brand = data[8:12]
+        if brand in (b"avif", b"avis", b"mif1"):
+            return ".avif"
+        return ".mp4"
+    if len(data) >= 6 and data[:6] in (b"GIF87a", b"GIF89a"):
+        return ".gif"
+    if fallback_mime:
+        sub = fallback_mime.split("/")[-1].split(";")[0].strip().lower()
+        if sub == "jpeg":
+            return ".jpg"
+        if sub in ("png", "webp", "avif", "gif", "bmp", "mp4", "webm", "mkv"):
+            return f".{sub}"
+    return ".png"
+
+
+def _resolve_local_media_path(ref: str) -> str:
+    if not ref or not isinstance(ref, str):
+        return ""
+    s = ref.strip()
+    if s.startswith("file://"):
+        from urllib.parse import urlparse, unquote
+        parsed = urlparse(s)
+        return unquote(parsed.path)
+    return s
+
+
+def externalize_media_ref(ref: str, media_dir: Path, prefix: str = "seed") -> Tuple[str, bool]:
+    """
+    Ensures a media reference is stored as an external file on disk (never base64).
+    Also promotes temporary clipboard files (/tmp) into media_dir so they persist.
+    Returns (resolved_path, changed).
+    """
+    import hashlib
+    import re
+    import shutil
+
+    if not ref or not isinstance(ref, str):
+        return "", False
+    s = ref.strip()
+    if not s:
+        return "", False
+
+    if s.startswith("data:"):
+        m = re.match(r"^data:([^;]+);base64,(.*)$", s, flags=re.DOTALL)
+        if m:
+            mime = m.group(1).strip().lower()
+            b64_payload = m.group(2).strip()
+            try:
+                raw = base64.b64decode(b64_payload)
+                digest = hashlib.sha256(raw).hexdigest()[:16]
+                ext = detect_ext_from_bytes(raw, mime)
+                media_dir.mkdir(parents=True, exist_ok=True)
+                out_path = media_dir / f"{prefix}_{digest}{ext}"
+                if not out_path.exists():
+                    with open(out_path, "wb") as f:
+                        f.write(raw)
+                return str(out_path), True
+            except Exception as e:
+                print(f"[Media] Failed to externalize base64 media: {e}")
+                return s, False
+
+    local_p = _resolve_local_media_path(s)
+    tmp_root = os.path.abspath(tempfile.gettempdir())
+    if local_p and os.path.exists(local_p):
+        abs_p = os.path.abspath(local_p)
+        if abs_p.startswith(tmp_root + os.sep):
+            try:
+                with open(abs_p, "rb") as f:
+                    raw = f.read()
+                digest = hashlib.sha256(raw).hexdigest()[:16]
+                ext = Path(abs_p).suffix.lower() or detect_ext_from_bytes(raw)
+                media_dir.mkdir(parents=True, exist_ok=True)
+                out_path = media_dir / f"{prefix}_{digest}{ext}"
+                if not out_path.exists():
+                    shutil.copy2(abs_p, out_path)
+                return str(out_path), True
+            except Exception as e:
+                print(f"[Media] Failed to persist temp media file: {e}")
+
+    return local_p, (local_p != s)
+
+
+def parse_media_refs_arg(raw_arg: str) -> List[str]:
+    """Parses either a single path/URI or a JSON-encoded list of paths/URIs."""
+    import json
+
+    if not raw_arg or not isinstance(raw_arg, str):
+        return []
+    s = raw_arg.strip()
+    if not s:
+        return []
+
+    items: List[str] = []
+    if s.startswith("["):
+        try:
+            parsed = json.loads(s)
+            if isinstance(parsed, list):
+                items = [str(x).strip() for x in parsed if isinstance(x, str) and x.strip()]
+        except Exception:
+            items = [s]
+    else:
+        items = [s]
+
+    seen = set()
+    deduped: List[str] = []
+    for item in items:
+        resolved = _resolve_local_media_path(item)
+        if resolved and resolved not in seen:
+            seen.add(resolved)
+            deduped.append(resolved)
+    return deduped
+
+
+def externalize_character_media(char_data: Dict[str, Any], media_dir: Path) -> Tuple[Dict[str, Any], bool]:
+    """
+    Normalizes visual_seed_images / visual_seed_image / avatar on a character dict
+    and extracts any base64 or /tmp media onto disk under media_dir.
+    Returns (char_data, changed).
+    """
+    if not isinstance(char_data, dict):
+        return char_data, False
+
+    changed = False
+    collected: List[str] = []
+
+    raw_list = char_data.get("visual_seed_images")
+    if isinstance(raw_list, list):
+        for entry in raw_list:
+            if isinstance(entry, str) and entry.strip():
+                collected.append(entry.strip())
+
+    single_seed = char_data.get("visual_seed_image")
+    if isinstance(single_seed, str) and single_seed.strip():
+        if single_seed.strip() not in collected:
+            collected.insert(0, single_seed.strip())
+
+    ext_list: List[str] = []
+    seen = set()
+    for ref in collected:
+        ext_path, ref_changed = externalize_media_ref(ref, media_dir, prefix="seed")
+        if ref_changed:
+            changed = True
+        if ext_path and ext_path not in seen:
+            seen.add(ext_path)
+            ext_list.append(ext_path)
+
+    if ext_list:
+        if char_data.get("visual_seed_images") != ext_list:
+            char_data["visual_seed_images"] = ext_list
+            changed = True
+        if char_data.get("visual_seed_image") != ext_list[0]:
+            char_data["visual_seed_image"] = ext_list[0]
+            changed = True
+
+    avatar = char_data.get("avatar")
+    if isinstance(avatar, str) and avatar.strip():
+        ext_avatar, av_changed = externalize_media_ref(avatar.strip(), media_dir, prefix="avatar")
+        if av_changed:
+            char_data["avatar"] = ext_avatar
+            changed = True
+
+    return char_data, changed

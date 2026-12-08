@@ -42,7 +42,15 @@ from pipeline import (
 )
 import prompt_presets
 from era_agent_harness import configure_logging
-from media_utils import load_media_payload, extract_fallback_keyframes, is_video_file, is_image_file
+from media_utils import (
+    load_media_payload,
+    extract_fallback_keyframes,
+    is_video_file,
+    is_image_file,
+    externalize_media_ref,
+    externalize_character_media,
+    parse_media_refs_arg,
+)
 from eras_data import (
     HISTORICAL_ERAS,
     search_eras_semantic,
@@ -73,6 +81,7 @@ from traits_data import (
 
 HISTORY_FILE = Path(__file__).parent / "history.json"
 GRIMOIRE_FILE = Path(__file__).parent / "grimoire.json"
+GRIMOIRE_MEDIA_DIR = Path(__file__).parent / "grimoire_media"
 HOUSEHOLDS_FILE = Path(__file__).parent / "households.json"
 QUEUE_FILE = Path(__file__).parent / "dispatch_queue.json"
 AGENT_ERA_SESSION_FILE = Path(__file__).parent / "agent_era_session.json"
@@ -263,11 +272,29 @@ class Backend(QObject):
                 with open(GRIMOIRE_FILE, "r", encoding="utf-8") as f:
                     data = json.load(f)
                     if isinstance(data, list):
+                        migrated = False
                         for item in data:
-                            if isinstance(item, dict) and "character" in item:
-                                item["character"] = normalize_concept_dict_macros(item["character"])
-                                if "formatted_concept" in item["character"]:
-                                    item["character"]["formatted_concept"] = normalize_rp_macros(item["character"]["formatted_concept"])
+                            if isinstance(item, dict):
+                                for top_key in ("avatar", "visual_seed_image"):
+                                    if isinstance(item.get(top_key), str) and item[top_key].strip().startswith("data:"):
+                                        ext_p, chg = externalize_media_ref(item[top_key], GRIMOIRE_MEDIA_DIR, prefix=top_key)
+                                        if chg:
+                                            item[top_key] = ext_p
+                                            migrated = True
+                                if "character" in item and isinstance(item["character"], dict):
+                                    item["character"] = normalize_concept_dict_macros(item["character"])
+                                    if "formatted_concept" in item["character"]:
+                                        item["character"]["formatted_concept"] = normalize_rp_macros(item["character"]["formatted_concept"])
+                                    _, chg = externalize_character_media(item["character"], GRIMOIRE_MEDIA_DIR)
+                                    if chg:
+                                        migrated = True
+                        if migrated:
+                            try:
+                                with open(GRIMOIRE_FILE, "w", encoding="utf-8") as wf:
+                                    json.dump(data, wf, indent=2, ensure_ascii=False)
+                                LOGGER.info("Migrated inline base64/temp media in grimoire.json to %s", GRIMOIRE_MEDIA_DIR)
+                            except Exception as me:
+                                print(f"[Backend] Failed writing migrated grimoire.json: {me}")
                         return data
             except Exception:
                 pass
@@ -275,6 +302,9 @@ class Backend(QObject):
 
     def _save_grimoire(self):
         try:
+            for item in self._grimoire:
+                if isinstance(item, dict) and isinstance(item.get("character"), dict):
+                    externalize_character_media(item["character"], GRIMOIRE_MEDIA_DIR)
             with open(GRIMOIRE_FILE, "w", encoding="utf-8") as f:
                 json.dump(self._grimoire, f, indent=2, ensure_ascii=False)
         except Exception as e:
@@ -331,10 +361,11 @@ class Backend(QObject):
         if not name:
             return ""
 
-        # Normalize macros across all fields
+        # Normalize macros across all fields & externalize any base64/temp media
         data = normalize_concept_dict_macros(data)
         if "formatted_concept" in data:
             data["formatted_concept"] = normalize_rp_macros(data["formatted_concept"])
+        data, _ = externalize_character_media(data, GRIMOIRE_MEDIA_DIR)
 
         # Attach origin_prompt if present
         if origin_prompt and not data.get("origin_prompt"):
@@ -357,8 +388,12 @@ class Backend(QObject):
                     c["origin_prompt"] = origin_prompt.strip()
                 if origin_prompt and not item.get("origin_prompt"):
                     item["origin_prompt"] = origin_prompt.strip()
-                if data.get("visual_seed_image"):
+                if data.get("visual_seed_images") and isinstance(data["visual_seed_images"], list):
+                    c["visual_seed_images"] = list(data["visual_seed_images"])
+                    c["visual_seed_image"] = c["visual_seed_images"][0]
+                elif data.get("visual_seed_image"):
                     c["visual_seed_image"] = data["visual_seed_image"]
+                    c["visual_seed_images"] = [data["visual_seed_image"]]
                 if data.get("visual_seed_notes"):
                     c["visual_seed_notes"] = data["visual_seed_notes"]
                 self._save_grimoire()
@@ -680,7 +715,9 @@ class Backend(QObject):
                 genre = parsed_data.get("genre") or parsed_data.get("setting")
                 story_arc = parsed_data.get("story_arc") or parsed_data.get("storyArc")
                 bot_mode = parsed_data.get("bot_mode") or parsed_data.get("botMode")
-                visual_seed = parsed_data.get("visual_seed_image") or parsed_data.get("avatar")
+                visual_seeds = parsed_data.get("visual_seed_images")
+                primary_seed = visual_seeds[0] if isinstance(visual_seeds, list) and visual_seeds else None
+                visual_seed = primary_seed or parsed_data.get("visual_seed_image") or parsed_data.get("avatar")
                 if isinstance(visual_seed, str) and visual_seed.strip():
                     vs = visual_seed.strip()
                     if vs.startswith("data:image/"):
@@ -1307,15 +1344,21 @@ class Backend(QObject):
                 media_blocks = []
                 fallback_blocks = []
 
-                # If an image or video was attached in the Natural Language tab
-                if image_path:
-                    local_img = QUrl(image_path).toLocalFile() if image_path.startswith("file:") else image_path
+                # If one or more images/videos were attached in the Natural Language tab
+                media_refs = parse_media_refs_arg(image_path)
+                saved_media_refs = []
+                for ref in media_refs:
+                    ext_ref, _ = externalize_media_ref(ref, GRIMOIRE_MEDIA_DIR, prefix="seed")
+                    local_img = QUrl(ext_ref).toLocalFile() if ext_ref.startswith("file:") else ext_ref
                     if os.path.exists(local_img):
+                        saved_media_refs.append(local_img)
                         payload_info = load_media_payload(local_img)
                         if payload_info and "native_block" in payload_info:
                             media_blocks.append(payload_info["native_block"])
                             if payload_info.get("type") == "video":
-                                fallback_blocks = extract_fallback_keyframes(local_img)
+                                fallback_blocks.extend(extract_fallback_keyframes(local_img))
+                    elif ext_ref:
+                        saved_media_refs.append(ext_ref)
 
                 augmented_prompt = effective_prompt
                 if visual_notes:
@@ -1338,8 +1381,12 @@ class Backend(QObject):
                 if bot_mode and bot_mode != "single":
                     result["bot_mode"] = bot_mode
                 result["origin_prompt"] = effective_prompt
-                if image_path:
+                if saved_media_refs:
+                    result["visual_seed_images"] = saved_media_refs
+                    result["visual_seed_image"] = saved_media_refs[0]
+                elif image_path:
                     result["visual_seed_image"] = image_path
+                    result["visual_seed_images"] = [image_path]
                 if image_notes and image_notes.strip():
                     result["visual_seed_notes"] = image_notes.strip()
                 self._add_to_grimoire_silent(result, source="natural_language", origin_prompt=effective_prompt)
@@ -1557,14 +1604,20 @@ class Backend(QObject):
                 past_turns = self._agent_history[:-1]
                 media_blocks = []
                 fallback_blocks = []
-                if media_path:
-                    local_p = QUrl(media_path).toLocalFile() if media_path.startswith("file:") else media_path
+                media_refs = parse_media_refs_arg(media_path)
+                saved_media_refs = []
+                for ref in media_refs:
+                    ext_ref, _ = externalize_media_ref(ref, GRIMOIRE_MEDIA_DIR, prefix="seed")
+                    local_p = QUrl(ext_ref).toLocalFile() if ext_ref.startswith("file:") else ext_ref
                     if os.path.exists(local_p):
+                        saved_media_refs.append(local_p)
                         payload_info = load_media_payload(local_p)
                         if payload_info and "native_block" in payload_info:
                             media_blocks.append(payload_info["native_block"])
                             if payload_info.get("type") == "video":
-                                fallback_blocks = extract_fallback_keyframes(local_p)
+                                fallback_blocks.extend(extract_fallback_keyframes(local_p))
+                    elif ext_ref:
+                        saved_media_refs.append(ext_ref)
 
                 effective_user_msg = cleaned if cleaned else "Examine the attached visual media and author a rich, deeply developed character dossier matching the aesthetic and demeanor."
 
@@ -1580,13 +1633,18 @@ class Backend(QObject):
                 agent_msg = result.get("agent_message", "I have updated the character dossier.")
                 char_obj = result.get("character", {})
                 if isinstance(char_obj, dict):
-                    resolved_media = ""
-                    if media_path:
-                        resolved_media = QUrl(media_path).toLocalFile() if media_path.startswith("file:") else media_path
+                    resolved_list = []
+                    if saved_media_refs:
+                        resolved_list = list(saved_media_refs)
                     elif isinstance(self._agent_character, dict):
-                        resolved_media = self._agent_character.get("visual_seed_image", "")
-                    if resolved_media:
-                        char_obj["visual_seed_image"] = resolved_media
+                        prev_list = self._agent_character.get("visual_seed_images")
+                        if isinstance(prev_list, list) and prev_list:
+                            resolved_list = [str(x) for x in prev_list if isinstance(x, str) and x.strip()]
+                        elif self._agent_character.get("visual_seed_image"):
+                            resolved_list = [self._agent_character["visual_seed_image"]]
+                    if resolved_list:
+                        char_obj["visual_seed_images"] = resolved_list
+                        char_obj["visual_seed_image"] = resolved_list[0]
 
                     resolved_notes = (image_notes or "").strip()
                     if not resolved_notes and isinstance(self._agent_character, dict):
