@@ -329,6 +329,35 @@ function loadActiveConfig(): PromptTemplateConfig {
       readJsonFile<PromptTemplateConfig>(presetPath);
   }
 
+  // Scan by internal `id`: listPromptProfiles() advertises scanned files under
+  // their internal id, which need not match the filename (e.g.
+  // prompts.gemultrav3.json has id "human_natural_cardgen_v3"). The filename
+  // probes above miss those, so find the file whose parsed id matches.
+  if (!loaded && currentProfileId) {
+    for (const dir of [CONFIG_DIR, path.join(CONFIG_DIR, "presets")]) {
+      if (!fs.existsSync(dir)) continue;
+      // Mirror listPromptProfiles(): only preset-shaped files are advertised.
+      const inPresets = dir.endsWith("presets");
+      const files = fs
+        .readdirSync(dir)
+        .filter((f) => f.endsWith(".json") && (inPresets || f.startsWith("prompts.") || f.startsWith("weaver-prompts")))
+        .sort();
+      for (const f of files) {
+        const parsed = readJsonFile<PromptTemplateConfig>(path.join(dir, f));
+        if (parsed && parsed.id === currentProfileId) {
+          loaded = parsed;
+          break;
+        }
+      }
+      if (loaded) break;
+    }
+    if (!loaded) {
+      console.warn(
+        `[PromptConfig] Active profile "${currentProfileId}" not found in ${CONFIG_DIR} (by filename or internal id); falling back to a built-in profile.`
+      );
+    }
+  }
+
   // Fallbacks if selected profile missing
   if (!loaded) {
     loaded = readJsonFile<PromptTemplateConfig>(LOCAL_CONFIG_PATH);
