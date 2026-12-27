@@ -86,6 +86,24 @@ Whenever new updates land:
 
 ---
 
+## 🔄 Lumiverse Companion Extension
+
+Sync and manage characters imported from CharGenUI directly inside **Lumiverse** via live WebSocket IPC (`ws://localhost:3333/api/ipc/ws`):
+
+- **Repository**: [https://github.com/sca255/chargenui-lumiverse-sync](https://github.com/sca255/chargenui-lumiverse-sync)
+- **Features**:
+  - Live WebSocket auto-sync when tracked cards or avatars are updated in CharGenUI
+  - Browse your CharGenUI `/api/library` and import `.charx` (V3) bundles in one click
+  - Re-sync or unlink tracked characters from the dockable **CharGenUI Sync** panel
+- **Install**:
+  1. In **Lumiverse**, install the extension from:
+     ```
+     https://github.com/sca255/chargenui-lumiverse-sync
+     ```
+  2. Enable **CharGenUI Companion Sync**, reload, and ensure CharGenUI is running on `http://localhost:3333`.
+
+---
+
 ## 🤝 Community & Feedback
 Found an edge case or want to suggest new era templates? 
 - **GitHub**: [https://github.com/sca255/chargenui](https://github.com/sca255/chargenui)
