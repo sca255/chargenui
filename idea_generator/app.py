@@ -82,6 +82,7 @@ from traits_data import (
 HISTORY_FILE = Path(__file__).parent / "history.json"
 GRIMOIRE_FILE = Path(__file__).parent / "grimoire.json"
 GRIMOIRE_MEDIA_DIR = Path(__file__).parent / "grimoire_media"
+SAVED_ARCS_FILE = Path(__file__).parent / "saved_arcs.json"
 HOUSEHOLDS_FILE = Path(__file__).parent / "households.json"
 QUEUE_FILE = Path(__file__).parent / "dispatch_queue.json"
 AGENT_ERA_SESSION_FILE = Path(__file__).parent / "agent_era_session.json"
@@ -207,6 +208,7 @@ class Backend(QObject):
     naturalIdeaReceived = Signal(str)
     scenarioHookReceived = Signal(str)
     storyArcReceived = Signal(str)
+    savedArcsUpdated = Signal()
     statusChanged = Signal(str, bool)
     historyUpdated = Signal()
     toast = Signal(str)
@@ -257,6 +259,7 @@ class Backend(QObject):
         self._pipeline = IdeaPipeline(endpoint_url=self._endpoint, model_name=self._model, preset_id=self._active_preset)
         self._history = self._load_history()
         self._grimoire = self._load_grimoire()
+        self._saved_arcs = self._load_saved_arcs()
         self._households = self._load_households()
         self._dispatch_queue, self._active_queue_id = self._load_queue()
         self._agent_mode = "character"  # "character" | "era"
@@ -309,6 +312,65 @@ class Backend(QObject):
                 json.dump(self._grimoire, f, indent=2, ensure_ascii=False)
         except Exception as e:
             print(f"[Backend] Failed to save grimoire: {e}")
+
+    def _load_saved_arcs(self) -> list:
+        if SAVED_ARCS_FILE.exists():
+            try:
+                with open(SAVED_ARCS_FILE, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if isinstance(data, list):
+                        return data
+            except Exception:
+                pass
+        return []
+
+    def _save_saved_arcs(self):
+        try:
+            with open(SAVED_ARCS_FILE, "w", encoding="utf-8") as f:
+                json.dump(self._saved_arcs, f, indent=2, ensure_ascii=False)
+        except Exception as e:
+            print(f"[Backend] Failed to save arcs: {e}")
+
+    @Slot(result=str)
+    def getSavedArcsJson(self) -> str:
+        return json.dumps(self._saved_arcs, ensure_ascii=False)
+
+    @Slot(str, str, str, result=str)
+    @Slot(str, str, result=str)
+    def saveStoryArc(self, arc_text: str, title: str = "", character_name: str = "") -> str:
+        cleaned = (arc_text or "").strip()
+        if not cleaned:
+            return ""
+        arc_title = (title or "").strip() or (f"{character_name.strip()} Arc" if character_name and character_name.strip() else "Untitled Story Arc")
+        for item in self._saved_arcs:
+            if item.get("text", "").strip() == cleaned:
+                item["title"] = arc_title
+                self._save_saved_arcs()
+                self.savedArcsUpdated.emit()
+                self.toast.emit(f"💾 Updated saved arc: {arc_title}")
+                return item.get("id", "")
+        arc_id = f"arc_{int(time.time())}_{uuid.uuid4().hex[:6]}"
+        entry = {
+            "id": arc_id,
+            "title": arc_title,
+            "character_name": (character_name or "").strip(),
+            "timestamp": datetime.now().strftime("%b %d, %H:%M"),
+            "text": cleaned,
+        }
+        self._saved_arcs.insert(0, entry)
+        self._save_saved_arcs()
+        self.savedArcsUpdated.emit()
+        self.toast.emit(f"💾 Saved Story Arc: {arc_title}")
+        return arc_id
+
+    @Slot(str)
+    def deleteSavedArc(self, arc_id: str):
+        before = len(self._saved_arcs)
+        self._saved_arcs = [a for a in self._saved_arcs if a.get("id") != arc_id]
+        if len(self._saved_arcs) != before:
+            self._save_saved_arcs()
+            self.savedArcsUpdated.emit()
+            self.toast.emit("🗑️ Deleted saved arc.")
 
     def _load_households(self) -> list:
         if HOUSEHOLDS_FILE.exists():

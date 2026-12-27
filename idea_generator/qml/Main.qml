@@ -343,6 +343,8 @@ ApplicationWindow {
     property bool isGeneratingScenario: false
     property string activeStoryArc: ""
     property bool isGeneratingStoryArc: false
+    property var savedArcsList: []
+    property bool showSavedArcsModal: false
 
     // Grimoire & Sequential Dispatch Queue State
     property var grimoireList: []
@@ -619,6 +621,10 @@ ApplicationWindow {
             toastAnim.restart();
         }
 
+        function onSavedArcsUpdated() {
+            root.refreshSavedArcs();
+        }
+
         function onStatusChanged(status, isOnline) {
             root.endpointStatusText = status;
             root.isEndpointOnline = isOnline;
@@ -661,6 +667,16 @@ ApplicationWindow {
         refreshDispatchQueue();
         if (typeof backend !== "undefined" && backend) {
             backend.checkCharGenConnection();
+        }
+    }
+
+    function refreshSavedArcs() {
+        if (typeof backend !== "undefined" && backend) {
+            try {
+                root.savedArcsList = JSON.parse(backend.getSavedArcsJson() || "[]");
+            } catch(e) {
+                root.savedArcsList = [];
+            }
         }
     }
 
@@ -3609,7 +3625,52 @@ ApplicationWindow {
                                         Button {
                                             visible: Boolean(root.activeStoryArc)
                                             height: 24
-                                            implicitWidth: 80
+                                            implicitWidth: 74
+                                            background: Rectangle {
+                                                radius: 4
+                                                color: parent.hovered ? "#047857" : "#065f46"
+                                                border.color: "#34d399"
+                                            }
+                                            contentItem: Text {
+                                                anchors.centerIn: parent
+                                                text: "💾 Save"
+                                                font.pixelSize: 10
+                                                font.bold: true
+                                                color: "#ecfdf5"
+                                            }
+                                            onClicked: {
+                                                if (typeof backend !== "undefined" && backend) {
+                                                    var charName = root.activeIdea ? (root.activeIdea.name || "") : "";
+                                                    var hint = storyHintInput.text.trim();
+                                                    backend.saveStoryArc(root.activeStoryArc, hint || (charName ? charName + " Arc" : ""), charName);
+                                                }
+                                            }
+                                        }
+
+                                        Button {
+                                            height: 24
+                                            implicitWidth: 92
+                                            background: Rectangle {
+                                                radius: 4
+                                                color: parent.hovered ? "#334155" : "#1e293b"
+                                                border.color: "#475569"
+                                            }
+                                            contentItem: Text {
+                                                anchors.centerIn: parent
+                                                text: "📚 Saved (" + root.savedArcsList.length + ")"
+                                                font.pixelSize: 10
+                                                color: "#cbd5e1"
+                                            }
+                                            onClicked: {
+                                                root.refreshSavedArcs();
+                                                root.showSavedArcsModal = true;
+                                            }
+                                        }
+
+                                        Button {
+                                            visible: Boolean(root.activeStoryArc)
+                                            height: 24
+                                            implicitWidth: 68
                                             background: Rectangle {
                                                 radius: 4
                                                 color: parent.hovered ? "#374151" : "#1e293b"
@@ -3693,10 +3754,13 @@ ApplicationWindow {
 
                                     ScrollView {
                                         Layout.fillWidth: true
-                                        height: 120
+                                        Layout.preferredHeight: 180
                                         clip: true
+                                        contentWidth: availableWidth
+                                        ScrollBar.vertical.policy: ScrollBar.AsNeeded
                                         TextArea {
-                                            wrapMode: Text.Wrap
+                                            wrapMode: TextArea.Wrap
+                                            selectByMouse: true
                                             text: root.activeStoryArc
                                             placeholderText: "Structured Story Arc (Act I Setup -> Act II Complication -> Act III Climax / Turning Point)... Click 'Draft Story Arc' or type custom narrative trajectory here."
                                             font.pixelSize: 12
@@ -5683,7 +5747,52 @@ ApplicationWindow {
                                     Button {
                                         visible: Boolean(root.activeStoryArc)
                                         height: 24
-                                        implicitWidth: 80
+                                        implicitWidth: 74
+                                        background: Rectangle {
+                                            radius: 4
+                                            color: parent.hovered ? "#047857" : "#065f46"
+                                            border.color: "#34d399"
+                                        }
+                                        contentItem: Text {
+                                            anchors.centerIn: parent
+                                            text: "💾 Save"
+                                            font.pixelSize: 10
+                                            font.bold: true
+                                            color: "#ecfdf5"
+                                        }
+                                        onClicked: {
+                                            if (typeof backend !== "undefined" && backend) {
+                                                var charName = root.naturalIdea ? (root.naturalIdea.name || "") : "";
+                                                var hint = storyHintInputNl.text.trim();
+                                                backend.saveStoryArc(root.activeStoryArc, hint || (charName ? charName + " Arc" : ""), charName);
+                                            }
+                                        }
+                                    }
+
+                                    Button {
+                                        height: 24
+                                        implicitWidth: 92
+                                        background: Rectangle {
+                                            radius: 4
+                                            color: parent.hovered ? "#334155" : "#1e293b"
+                                            border.color: "#475569"
+                                        }
+                                        contentItem: Text {
+                                            anchors.centerIn: parent
+                                            text: "📚 Saved (" + root.savedArcsList.length + ")"
+                                            font.pixelSize: 10
+                                            color: "#cbd5e1"
+                                        }
+                                        onClicked: {
+                                            root.refreshSavedArcs();
+                                            root.showSavedArcsModal = true;
+                                        }
+                                    }
+
+                                    Button {
+                                        visible: Boolean(root.activeStoryArc)
+                                        height: 24
+                                        implicitWidth: 68
                                         background: Rectangle {
                                             radius: 4
                                             color: parent.hovered ? "#374151" : "#1e293b"
@@ -5767,10 +5876,13 @@ ApplicationWindow {
 
                                 ScrollView {
                                     Layout.fillWidth: true
-                                    height: 120
+                                    Layout.preferredHeight: 180
                                     clip: true
+                                    contentWidth: availableWidth
+                                    ScrollBar.vertical.policy: ScrollBar.AsNeeded
                                     TextArea {
-                                        wrapMode: Text.Wrap
+                                        wrapMode: TextArea.Wrap
+                                        selectByMouse: true
                                         text: root.activeStoryArc
                                         placeholderText: "Structured Story Arc (Act I Setup -> Act II Complication -> Act III Climax / Turning Point)... Click 'Draft Story Arc' or type custom narrative trajectory here."
                                         font.pixelSize: 12
@@ -10305,6 +10417,138 @@ ApplicationWindow {
                                         saveVisualNotesTimer.restart();
                                     }
                                 }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    // ==========================================
+    // SAVED STORY ARCS MODAL
+    // ==========================================
+    Rectangle {
+        id: savedArcsModal
+        anchors.fill: parent
+        z: 9998
+        visible: root.showSavedArcsModal
+        color: "#cc000000"
+
+        MouseArea {
+            anchors.fill: parent
+            onClicked: root.showSavedArcsModal = false
+        }
+
+        Rectangle {
+            anchors.centerIn: parent
+            width: Math.min(parent.width * 0.82, 720)
+            height: Math.min(parent.height * 0.82, 600)
+            radius: 12
+            color: "#0f172a"
+            border.color: "#38bdf8"
+            border.width: 1
+
+            MouseArea { anchors.fill: parent }
+
+            ColumnLayout {
+                anchors.fill: parent
+                anchors.margins: 16
+                spacing: 10
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    Text {
+                        text: "📚 Saved Story Arcs (" + root.savedArcsList.length + ")"
+                        font.bold: true
+                        font.pixelSize: 15
+                        color: "#38bdf8"
+                    }
+                    Item { Layout.fillWidth: true }
+                    Button {
+                        text: "✕ Close"
+                        height: 28
+                        background: Rectangle { radius: 6; color: parent.hovered ? "#334155" : "#1e293b" }
+                        contentItem: Text { text: parent.text; color: "#e2e8f0"; font.pixelSize: 11; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                        onClicked: root.showSavedArcsModal = false
+                    }
+                }
+
+                ListView {
+                    Layout.fillWidth: true
+                    Layout.fillHeight: true
+                    clip: true
+                    spacing: 8
+                    model: root.savedArcsList
+                    ScrollBar.vertical: ScrollBar { policy: ScrollBar.AsNeeded }
+
+                    delegate: Rectangle {
+                        width: ListView.view.width - 10
+                        implicitHeight: arcItemCol.implicitHeight + 20
+                        radius: 8
+                        color: "#111827"
+                        border.color: "#1e293b"
+                        border.width: 1
+
+                        ColumnLayout {
+                            id: arcItemCol
+                            anchors.fill: parent
+                            anchors.margins: 10
+                            spacing: 6
+
+                            RowLayout {
+                                Layout.fillWidth: true
+                                spacing: 8
+                                Text {
+                                    text: modelData.title || "Untitled Story Arc"
+                                    font.bold: true
+                                    font.pixelSize: 12
+                                    color: "#f8fafc"
+                                    Layout.fillWidth: true
+                                    elide: Text.ElideRight
+                                }
+                                Text {
+                                    text: modelData.timestamp || ""
+                                    font.pixelSize: 10
+                                    color: "#64748b"
+                                }
+                                Button {
+                                    text: "Load"
+                                    height: 24
+                                    background: Rectangle { radius: 4; color: parent.hovered ? "#0284c7" : "#0369a1" }
+                                    contentItem: Text { text: parent.text; color: "#ffffff"; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    onClicked: {
+                                        root.activeStoryArc = modelData.text || "";
+                                        if (root.activeIdea) root.activeIdea.story_arc = root.activeStoryArc;
+                                        if (root.naturalIdea) root.naturalIdea.story_arc = root.activeStoryArc;
+                                        if (root.agentIdea) root.agentIdea.story_arc = root.activeStoryArc;
+                                        root.showSavedArcsModal = false;
+                                        root.toastText = "📖 Loaded saved arc!";
+                                        toastAnim.restart();
+                                    }
+                                }
+                                Button {
+                                    text: "✕"
+                                    height: 24
+                                    implicitWidth: 26
+                                    background: Rectangle { radius: 4; color: parent.hovered ? "#991b1b" : "#7f1d1d" }
+                                    contentItem: Text { text: parent.text; color: "#fecaca"; font.pixelSize: 10; font.bold: true; horizontalAlignment: Text.AlignHCenter; verticalAlignment: Text.AlignVCenter }
+                                    onClicked: {
+                                        if (typeof backend !== "undefined" && backend) {
+                                            backend.deleteSavedArc(modelData.id);
+                                        }
+                                    }
+                                }
+                            }
+
+                            Text {
+                                Layout.fillWidth: true
+                                text: modelData.text || ""
+                                font.pixelSize: 11
+                                color: "#cbd5e1"
+                                wrapMode: Text.Wrap
+                                maximumLineCount: 4
+                                elide: Text.ElideRight
                             }
                         }
                     }
