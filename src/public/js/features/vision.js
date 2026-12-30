@@ -28,13 +28,67 @@ el.visionDropzone?.addEventListener("click", () => el.visionFileInput?.click());
 });
 
 el.visionDropzone?.addEventListener("drop", (e) => {
-  const files = e.dataTransfer?.files;
-  if (files && files[0]) {
+  const files = Array.from(e.dataTransfer?.files || []);
+  if (files.length > 1) {
+    handleBatchVisionUpload(files);
+  } else if (files.length === 1) {
     handleVisionImageUpload(files[0]);
   }
 });
 
 let batchVisionFiles = [];
+
+export function renderVisionPreviewStrip() {
+  const images = Array.isArray(state.visionImages) ? state.visionImages : [];
+  const primary = images[0] || state.visionImageBase64 || null;
+  state.visionImageBase64 = primary;
+
+  if (!primary) {
+    if (el.visionPreviewBox) el.visionPreviewBox.classList.add("hidden");
+    if (el.visionImgPreview) el.visionImgPreview.src = "";
+    const strip = document.getElementById("vision-thumbs-strip");
+    if (strip) strip.innerHTML = "";
+    return;
+  }
+
+  if (el.visionImgPreview) el.visionImgPreview.src = primary;
+  if (el.visionPreviewBox) el.visionPreviewBox.classList.remove("hidden");
+  const titleEl = document.getElementById("vision-attached-title");
+  if (titleEl) {
+    titleEl.textContent = images.length > 1
+      ? `👁️ ${images.length} Visual References Attached`
+      : "👁️ Visual Reference Attached";
+  }
+
+  const strip = document.getElementById("vision-thumbs-strip");
+  if (strip) {
+    strip.innerHTML = images.length > 1
+      ? images.map((src, idx) => `
+          <div style="position:relative;width:44px;height:44px;border-radius:4px;overflow:hidden;border:1px solid var(--accent-cyan);">
+            <img src="${src}" style="width:100%;height:100%;object-fit:cover;" />
+            <button type="button" data-remove-vision-idx="${idx}" style="position:absolute;top:1px;right:1px;background:rgba(127,29,29,0.9);color:#fecaca;border:none;border-radius:999px;width:15px;height:15px;font-size:9px;line-height:1;cursor:pointer;">✕</button>
+          </div>
+        `).join("")
+      : "";
+    strip.querySelectorAll("[data-remove-vision-idx]").forEach((btn) => {
+      btn.addEventListener("click", (ev) => {
+        ev.stopPropagation();
+        const idx = parseInt(btn.getAttribute("data-remove-vision-idx"), 10);
+        if (!Number.isNaN(idx)) {
+          state.visionImages.splice(idx, 1);
+          renderVisionPreviewStrip();
+        }
+      });
+    });
+  }
+}
+
+export function setVisionImages(dataUrls) {
+  const list = Array.isArray(dataUrls) ? dataUrls.filter((u) => typeof u === "string" && u.trim()) : [];
+  state.visionImages = list;
+  state.visionImageBase64 = list[0] || null;
+  renderVisionPreviewStrip();
+}
 
 el.visionFileInput?.addEventListener("change", (e) => {
   const files = Array.from(e.target.files || []);
@@ -56,7 +110,23 @@ function handleBatchVisionUpload(files) {
     countEl.textContent = files.length;
     statusEl.classList.remove("hidden");
   }
-  handleVisionImageUpload(files[0]);
+  Promise.all(files.map((file) => new Promise((resolve) => {
+    const reader = new FileReader();
+    reader.onload = (ev) => resolve(ev.target?.result || null);
+    reader.onerror = () => resolve(null);
+    reader.readAsDataURL(file);
+  }))).then((urls) => {
+    const valid = urls.filter(Boolean);
+    if (valid.length > 0) {
+      setVisionImages(valid);
+      state.character.avatar = valid[0];
+      if (el.avatarImg) {
+        el.avatarImg.src = valid[0];
+        el.avatarImg.style.display = "block";
+      }
+      if (el.avatarPlaceholder) el.avatarPlaceholder.style.display = "none";
+    }
+  });
   if (el.btnRunVision) {
     el.btnRunVision.innerHTML = `<span>👁️ Batch Scan (${files.length} Images) & Save to Library</span>`;
   }
@@ -66,16 +136,20 @@ function handleVisionImageUpload(file) {
   const reader = new FileReader();
   reader.onload = (ev) => {
     const dataUrl = ev.target.result;
-    state.visionImageBase64 = dataUrl;
-    if (el.visionImgPreview) el.visionImgPreview.src = dataUrl;
-    if (el.visionPreviewBox) el.visionPreviewBox.classList.remove("hidden");
-    // Also set avatar immediately
-    state.character.avatar = dataUrl;
-    if (el.avatarImg) {
-      el.avatarImg.src = dataUrl;
-      el.avatarImg.style.display = "block";
+    if (!Array.isArray(state.visionImages)) state.visionImages = [];
+    if (!state.visionImages.includes(dataUrl)) {
+      state.visionImages.push(dataUrl);
     }
-    if (el.avatarPlaceholder) el.avatarPlaceholder.style.display = "none";
+    renderVisionPreviewStrip();
+    // Also set avatar immediately if none set
+    if (!state.character.avatar) {
+      state.character.avatar = dataUrl;
+      if (el.avatarImg) {
+        el.avatarImg.src = dataUrl;
+        el.avatarImg.style.display = "block";
+      }
+      if (el.avatarPlaceholder) el.avatarPlaceholder.style.display = "none";
+    }
   };
   reader.readAsDataURL(file);
 }
@@ -84,10 +158,10 @@ function handleVisionImageUpload(file) {
 const btnClearVisionImg = document.getElementById("btn-clear-vision-image");
 if (btnClearVisionImg) {
   btnClearVisionImg.addEventListener("click", () => {
+    state.visionImages = [];
     state.visionImageBase64 = null;
     batchVisionFiles = [];
-    if (el.visionPreviewBox) el.visionPreviewBox.classList.add("hidden");
-    if (el.visionImgPreview) el.visionImgPreview.src = "";
+    renderVisionPreviewStrip();
     const statusEl = document.getElementById("vision-batch-status");
     if (statusEl) statusEl.classList.add("hidden");
     if (el.visionFileInput) el.visionFileInput.value = "";

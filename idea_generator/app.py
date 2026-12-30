@@ -778,12 +778,18 @@ class Backend(QObject):
                 story_arc = parsed_data.get("story_arc") or parsed_data.get("storyArc")
                 bot_mode = parsed_data.get("bot_mode") or parsed_data.get("botMode")
                 visual_seeds = parsed_data.get("visual_seed_images")
-                primary_seed = visual_seeds[0] if isinstance(visual_seeds, list) and visual_seeds else None
-                visual_seed = primary_seed or parsed_data.get("visual_seed_image") or parsed_data.get("avatar")
-                if isinstance(visual_seed, str) and visual_seed.strip():
-                    vs = visual_seed.strip()
+                seed_candidates = []
+                if isinstance(visual_seeds, list) and visual_seeds:
+                    seed_candidates = [str(s).strip() for s in visual_seeds if isinstance(s, str) and s.strip()]
+                elif parsed_data.get("visual_seed_image"):
+                    seed_candidates = [str(parsed_data["visual_seed_image"]).strip()]
+                elif parsed_data.get("avatar"):
+                    seed_candidates = [str(parsed_data["avatar"]).strip()]
+
+                vision_images = []
+                for vs in seed_candidates:
                     if vs.startswith("data:image/"):
-                        avatar_data_url = vs
+                        vision_images.append(vs)
                     else:
                         local_img = QUrl(vs).toLocalFile() if vs.startswith("file:") else vs
                         if os.path.exists(local_img) and is_image_file(local_img):
@@ -795,9 +801,11 @@ class Backend(QObject):
                                     mime = "image/png"
                                 with open(local_img, "rb") as img_f:
                                     b64 = base64.b64encode(img_f.read()).decode("ascii")
-                                avatar_data_url = f"data:{mime};base64,{b64}"
+                                vision_images.append(f"data:{mime};base64,{b64}")
                             except Exception as e:
                                 LOGGER.warning("Failed to encode visual_seed_image as avatar: %s", e)
+                if vision_images:
+                    avatar_data_url = vision_images[0]
                 if arg2 is not None and isinstance(arg2, bool):
                     auto_generate = arg2
                 elif arg4 is not None and isinstance(arg4, bool):
@@ -871,6 +879,8 @@ class Backend(QObject):
                 payload["botMode"] = bot_mode
             if avatar_data_url:
                 payload["avatar"] = avatar_data_url
+            if vision_images:
+                payload["visionImages"] = vision_images
 
             url = f"{self._chargen_url.rstrip('/')}/api/ipc/suggest-concept"
 

@@ -211,12 +211,19 @@ export function handleIpcMessage(msg) {
       }
     }
 
-    // If avatar was passed with the idea, immediately bind it to character
-    if (idea.avatar) {
-      state.character.avatar = idea.avatar;
-      el.avatarImg.src = idea.avatar;
-      el.avatarImg.style.display = "block";
-      el.avatarPlaceholder.style.display = "none";
+    // If visionImages or avatar was passed with the idea, bind them to both the avatar and the Spark vision image input
+    const incomingVisionImages = Array.isArray(idea.visionImages) && idea.visionImages.length > 0
+      ? idea.visionImages
+      : (idea.avatar ? [idea.avatar] : []);
+    if (incomingVisionImages.length > 0) {
+      import("./vision.js").then(({ setVisionImages }) => setVisionImages(incomingVisionImages));
+      const primaryAvatar = idea.avatar || incomingVisionImages[0];
+      state.character.avatar = primaryAvatar;
+      if (el.avatarImg) {
+        el.avatarImg.src = primaryAvatar;
+        el.avatarImg.style.display = "block";
+      }
+      if (el.avatarPlaceholder) el.avatarPlaceholder.style.display = "none";
     }
 
     // Switch to Spark tab (tab-generate / tab-spark)

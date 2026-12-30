@@ -30,6 +30,7 @@ export const state = {
   },
 
   visionImageBase64: null,
+  visionImages: [],
   envKeys: {},
   selectedThemes: [],
 
