@@ -7,8 +7,9 @@ import { synthesizeAuthoringSpineFromVisual } from "../generator/spine";
 import {
   renderDescriptionField,
   renderPersonalityField,
-  renderScenarioAndFirstMessage,
-  renderExampleMsgsAndAlts,
+  renderScenarioField,
+  renderExampleMessagesField,
+  renderGreetings,
 } from "../generator/field-renderer";
 import { characterToCardV2 } from "../character/card-parser";
 import { writePngCharaCard } from "../character/png-card";
@@ -56,10 +57,16 @@ export async function generateCharacterFromImage(
   const personality = await renderPersonalityField(spine, provider);
 
   await sleep(200);
-  const sceneData = await renderScenarioAndFirstMessage(spine, provider);
+  const scenario = await renderScenarioField(spine, provider);
 
   await sleep(200);
-  const dialogueData = await renderExampleMsgsAndAlts(spine, provider);
+  const mesExample = await renderExampleMessagesField(spine, provider);
+
+  await sleep(200);
+  const greetingsData = await renderGreetings({
+    spine,
+    provider,
+  });
 
   // Step 4: Assemble pristine SillyTavern V2 Character Card (NO spine in card def)
   const character: RoleplayCharacter = {
@@ -68,12 +75,10 @@ export async function generateCharacterFromImage(
     avatar: imageBase64Url,
     description: normalizeRpMacros(description, charName),
     personality: normalizeRpMacros(personality, charName),
-    scenario: normalizeRpMacros(sceneData.scenario, charName),
-    first_mes: normalizeDialogueQuotes(normalizeRpMacros(sceneData.first_mes, charName)),
-    mes_example: normalizeDialogueQuotes(normalizeRpMacros(dialogueData.mes_example, charName)),
-    alternate_greetings: Array.isArray(dialogueData.alternate_greetings)
-      ? dialogueData.alternate_greetings.map((g) => normalizeDialogueQuotes(normalizeRpMacros(g, charName)))
-      : [],
+    scenario: normalizeRpMacros(scenario, charName),
+    first_mes: normalizeDialogueQuotes(normalizeRpMacros(greetingsData.first_mes, charName)),
+    mes_example: normalizeDialogueQuotes(normalizeRpMacros(mesExample, charName)),
+    alternate_greetings: greetingsData.alternate_greetings.map((g) => normalizeDialogueQuotes(normalizeRpMacros(g, charName))),
     system_prompt: "", // Kept strictly empty by design
     post_history_instructions: (() => {
       const parts: string[] = [];

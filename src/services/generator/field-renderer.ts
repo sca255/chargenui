@@ -2,7 +2,7 @@
 // Each field is rendered with a dedicated prompt loaded dynamically from the active Prompt Configuration.
 // Built defensively with full optional chaining and fallbacks to handle any LLM schema variation.
 
-import type { ProviderConfig } from "../../types/provider";
+import type { ProviderConfig, ChatMessage } from "../../types/provider";
 import type { AuthoringSpine } from "./spine";
 import { routeLLMCompletion, routeLLMJson } from "../llm/provider-router";
 import { getActivePromptConfig, getEffectivePromptConfig } from "../config/prompt-config";
@@ -213,23 +213,109 @@ const GREETING_HUMAN_CRAFT_RULES = `NATURAL HUMAN PROSE & DIALOGUE CRAFT (CRITIC
 - MANDATORY DOUBLE QUOTES FOR DIALOGUE: Wrap all spoken dialogue in standard DOUBLE QUOTES ("..."). NEVER use single quotes ('...') for spoken dialogue.
 - IN-MEDIAS-RES & AGENCY: Start mid-moment in an active scene (never {{user}} walking into a room where {{char}} sits at a desk saying "You are late"). Preserve {{char}}'s initial tension/defenses, NEVER puppeteer {{user}}, and end on a natural opening for {{user}} to respond.`;
 
+export interface StoryArcBeat {
+  label: string;
+  description: string;
+}
+
+export interface RenderGreetingsOptions {
+  spine: AuthoringSpine;
+  provider: ProviderConfig;
+  botMode?: "single" | "multi_character" | "rpg_world";
+  storyArc?: string;
+  minAltGreetings?: number;
+  maxTokens?: number;
+  steeringInstructions?: string;
+  themes?: string[];
+  existingDrafts?: string[];
+  retrievedLore?: string;
+  images?: string[];
+}
+
+export interface RenderedGreetings {
+  greetings: string[];
+  first_mes: string;
+  alternate_greetings: string[];
+}
+
+export function parseStoryArcBeats(storyArc?: string): StoryArcBeat[] {
+  const trimmed = (storyArc || "").trim();
+  if (!trimmed) return [];
+  const matches = [
+    ...trimmed.matchAll(/(?:^|\n)\s*Act\s*(\d+)[:\s\-]+([^\n]+)\n*([\s\S]*?)(?=(?:\n\s*Act\s*\d+[:\s\-])|$)/gi),
+  ];
+  return matches.map((m) => ({
+    label: `Act ${m[1]}: ${m[2].trim()}`,
+    description: m[3].trim(),
+  }));
+}
+
 async function renderSingleGreeting(params: {
   spine: AuthoringSpine;
   provider: ProviderConfig;
   botMode?: "single" | "multi_character" | "rpg_world";
   storyArc?: string;
-  actLabel: string;
-  scenarioContext?: string;
+  greetingNumber: number;
+  totalGreetings: number;
+  arcBeat?: StoryArcBeat;
   existingGreetings?: string[];
+  steeringInstructions?: string;
+  themeHint?: string;
+  draftToImprove?: string;
+  retrievedLore?: string;
+  images?: string[];
   maxTokens?: number;
 }): Promise<string> {
-  const { spine, provider, botMode = "single", storyArc, actLabel, scenarioContext, existingGreetings = [], maxTokens = 4096 } = params;
+  const {
+    spine,
+    provider,
+    botMode = "single",
+    storyArc,
+    greetingNumber,
+    totalGreetings,
+    arcBeat,
+    existingGreetings = [],
+    steeringInstructions,
+    themeHint,
+    draftToImprove,
+    retrievedLore,
+    images = [],
+    maxTokens = 4096,
+  } = params;
   const cfg = getEffectivePromptConfig(provider);
   const charName = spine?.name || "Character";
   const sf = spine?.scene_frame || { setting: "", atmosphere: "", scene_objective: "" };
   const rg = spine?.reaction_gradient || { wont: "", craves: "", neutral: "", will: "", trust_gate: "" };
   const v = spine?.voice || { cadence: "", dialect_register: "", signature_lexicon: [], forbidden_words: [], quirks: [] };
-  const presetRule = cfg.fieldRenderers?.scenarioAndFirstMes?.firstMesRule || "";
+  const presetRule =
+    cfg.fieldRenderers?.scenarioAndFirstMes?.firstMesRule ||
+    cfg.fieldRenderers?.exampleMessagesAndAlts?.altGreetingsRule ||
+    "";
+
+  const trimmedArc = (storyArc || "").trim();
+  const arcBlock = trimmedArc
+    ? `\nSTORY ARC & NARRATIVE TRAJECTORY (PRIMARY GUIDE — THIS GREETING MUST FIT THIS ARC):\n${trimmedArc}\n${
+        arcBeat
+          ? `- ASSIGNED BEAT (Greeting ${greetingNumber} of ${totalGreetings}): **${arcBeat.label}**${arcBeat.description ? `\n  ${arcBeat.description}` : ""}\n- Ground the setting, stakes, emotional state, and relationship dynamic in this beat.\n`
+          : `- ASSIGNED SLOT: **Greeting ${greetingNumber} of ${totalGreetings}** — write a distinct entry point or turning point grounded in this Story Arc (different phase, location, or stakes from prior greetings).\n`
+      }`
+    : `\nOPENING SLOT: Greeting ${greetingNumber} of ${totalGreetings}. Make it a distinct opening scene (vary location, time of day, immediate activity, and emotional stakes from any prior greetings).\n`;
+
+  const themeBlock = themeHint?.trim()
+    ? `\nTHEME / ANGLE FOR THIS GREETING:\n${themeHint.trim()}\n`
+    : "";
+
+  const loreBlock = retrievedLore?.trim()
+    ? `\nCANON FANDOM & WORLD LORE CONTEXT:\n${retrievedLore.trim()}\n`
+    : "";
+
+  const steeringBlock = steeringInstructions?.trim()
+    ? `\nADDITIONAL STEERING / GUIDANCE:\n${steeringInstructions.trim()}\n`
+    : "";
+
+  const draftBlock = draftToImprove?.trim()
+    ? `\nEXISTING GREETING DRAFT TO IMPROVE (preserve the core scene context while elevating voice, sensory grounding, tension, and arc alignment):\n${draftToImprove.trim()}\n`
+    : "";
 
   const previousSummaries = existingGreetings.length > 0
     ? `\nPREVIOUS GREETINGS ALREADY WRITTEN (DO NOT REPEAT THESE SETTINGS, LINES, OR BEATS):\n${existingGreetings.map((g, idx) => `[Greeting ${idx + 1}]: ${g.slice(0, 260).replace(/\s+/g, " ")}...`).join("\n")}\n`
@@ -247,7 +333,7 @@ async function renderSingleGreeting(params: {
 - Conclude with: "**What do you do?**"\n`
     : "";
 
-  const prompt = `You are an elite fiction author writing ONE opening greeting (${actLabel}) for an uncensored roleplay card.
+  const prompt = `You are an elite fiction author writing opening greeting ${greetingNumber} of ${totalGreetings} for an uncensored roleplay card.
 
 THE AUTHORING SPINE:
 - Character: ${charName}
@@ -260,7 +346,7 @@ THE AUTHORING SPINE:
 - Stance Toward {{user}}: ${spine?.stance_toward_user || "Neutral"}
 - Reaction Gradient: WON'T: ${rg.wont || "None"} | CRAVES: ${rg.craves || "None"} | WILL: ${rg.will || "None"}
 - Scene Frame: ${sf.setting || "Unspecified"} | Atmosphere: ${sf.atmosphere || "Tense"} | Objective: ${sf.scene_objective || "Evaluate {{user}}"}
-${scenarioContext ? `- Current Scenario Frame: ${scenarioContext}\n` : ""}${storyArc ? `\nSTORY ARC & NARRATIVE TRAJECTORY:\n${storyArc}\n- This greeting MUST represent **${actLabel}** of the story arc.\n` : ""}${previousSummaries}
+${arcBlock}${themeBlock}${loreBlock}${steeringBlock}${draftBlock}${previousSummaries}
 ${modeRules}${getGenreFidelityDirective(spine?.archetype, (spine?.tags || []).join(" "), spine?.stance_toward_user, sf.atmosphere, sf.scene_objective)}
 ${presetRule ? `\nPRESET GREETING GUIDANCE:\n${presetRule}\n` : ""}
 ${GREETING_HUMAN_CRAFT_RULES}
@@ -272,11 +358,28 @@ LENGTH & FORMAT:
   "greeting": "The complete 2-paragraph opening greeting"
 }`;
 
+  const validImages = Array.isArray(images)
+    ? images.filter((u) => typeof u === "string" && u.startsWith("data:image/")).slice(0, 6)
+    : [];
+
+  const userContent: ChatMessage["content"] =
+    validImages.length > 0
+      ? [
+          {
+            type: "text",
+            text:
+              prompt +
+              "\n\nVISUAL REFERENCE IMAGES:\nStudy the attached character/scene image(s) in detail (wardrobe, props, setting, lighting, mood) and use them as inspiration for this opening greeting.",
+          },
+          ...validImages.map((url) => ({ type: "image_url" as const, image_url: { url } })),
+        ]
+      : prompt;
+
   const res = await routeLLMJson<{ greeting: string }>(
     provider,
     [
       { role: "system" as const, content: cfg.systemPrompt },
-      { role: "user" as const, content: prompt },
+      { role: "user" as const, content: userContent },
     ],
     { maxTokens }
   );
@@ -285,18 +388,36 @@ LENGTH & FORMAT:
 }
 
 /**
- * Renders Scenario and First Message from the Spine
+ * Renders ONLY the Scenario stage frame from the Spine (decoupled from greetings).
  */
-export async function renderScenarioAndFirstMessage(
+export async function renderScenarioField(
   spine: AuthoringSpine,
   provider: ProviderConfig,
   botMode: "single" | "multi_character" | "rpg_world" = "single",
   storyArc?: string,
-  maxTokens: number = 32768
-): Promise<{ scenario: string; first_mes: string }> {
+  maxTokens: number = 4096,
+  options?: {
+    scenarioPrompt?: string;
+    steeringInstructions?: string;
+    retrievedLore?: string;
+  }
+): Promise<string> {
   const cfg = getEffectivePromptConfig(provider);
   const charName = spine?.name || "Character";
   const sf = spine?.scene_frame || { setting: "", atmosphere: "", scene_objective: "" };
+
+  const modeNote = botMode === "multi_character"
+    ? "\n- Frame the shared stage setting and interpersonal tension across the cast.\n"
+    : botMode === "rpg_world"
+    ? "\n- Frame the living world hub, immediate hazards, and active tensions awaiting {{user}}.\n"
+    : "";
+
+  const extraBlocks = [
+    storyArc?.trim() ? `\nSTORY ARC:\n${storyArc.trim()}\n` : "",
+    options?.scenarioPrompt?.trim() ? `\nREQUIRED SCENE SETTING & CONTEXT:\n${options.scenarioPrompt.trim()}\n` : "",
+    options?.retrievedLore?.trim() ? `\nCANON FANDOM & WORLD LORE CONTEXT:\n${options.retrievedLore.trim()}\n` : "",
+    options?.steeringInstructions?.trim() ? `\nATMOSPHERE & NARRATIVE STEERING:\n${options.steeringInstructions.trim()}\n` : "",
+  ].join("");
 
   const scenarioPrompt = `You are an elite fiction author crafting the SCENARIO stage frame for an uncensored roleplay card from the Authoring Spine.
 
@@ -308,9 +429,9 @@ THE AUTHORING SPINE:
   * Location & Setting: ${sf.setting || "Unspecified setting"}
   * Atmosphere: ${sf.atmosphere || "Tense and charged"}
   * Scene-Objective: ${sf.scene_objective || "Evaluate {{user}}"}
-${storyArc ? `\nSTORY ARC (ACT 1 ENTRY):\n${storyArc}\n` : ""}
+${extraBlocks}
 REQUIREMENT:
-- ${cfg.fieldRenderers?.scenarioAndFirstMes?.scenarioRule || "Neutral third-person stage frame ending with Scene-objective:"}
+- ${cfg.fieldRenderers?.scenarioAndFirstMes?.scenarioRule || "Neutral third-person stage frame ending with Scene-objective:"}${modeNote}
 
 Output STRICT JSON:
 {
@@ -326,36 +447,22 @@ Output STRICT JSON:
     { maxTokens: Math.min(maxTokens, 4096) }
   );
 
-  const scenario = normalizeRpMacros(scenarioRes.scenario || "", charName);
-  const first_mes = await renderSingleGreeting({
-    spine,
-    provider,
-    botMode,
-    storyArc,
-    actLabel: "Act 1 (Main Opening / Inciting Incident)",
-    scenarioContext: scenario,
-    maxTokens: Math.min(maxTokens, 4096),
-  });
-
-  return { scenario, first_mes };
+  return normalizeRpMacros(scenarioRes.scenario || "", charName);
 }
 
 /**
- * Renders Example Dialogues (Example Messages format) and Alternate Greetings from the Spine
+ * Renders ONLY Example Dialogues (mes_example) from the Spine (decoupled from greetings).
  */
-export async function renderExampleMsgsAndAlts(
+export async function renderExampleMessagesField(
   spine: AuthoringSpine,
   provider: ProviderConfig,
   botMode: "single" | "multi_character" | "rpg_world" = "single",
-  storyArc?: string,
-  minAltGreetings: number = 3,
-  maxTokens: number = 32768
-): Promise<{ mes_example: string; alternate_greetings: string[] }> {
+  maxTokens: number = 8192
+): Promise<string> {
   const cfg = getEffectivePromptConfig(provider);
   const charName = spine?.name || "Character";
   const rg = spine?.reaction_gradient || { wont: "", craves: "", neutral: "", will: "", trust_gate: "" };
   const v = spine?.voice || { cadence: "", dialect_register: "", signature_lexicon: [], forbidden_words: [], quirks: [] };
-  const targetAltCount = Math.max(1, Math.floor(minAltGreetings || 3));
 
   const examplePrompt = `You are an elite dialogue specialist rendering the EXAMPLE DIALOGUES (mes_example) from the Authoring Spine.
 
@@ -406,24 +513,69 @@ Output STRICT JSON:
     { maxTokens: Math.min(maxTokens, 8192) }
   );
 
-  const alternate_greetings: string[] = [];
-  for (let i = 0; i < targetAltCount; i++) {
-    const greeting = await renderSingleGreeting({
-      spine,
-      provider,
-      botMode,
-      storyArc,
-      actLabel: `Act ${i + 2} (Alternate Opening ${i + 1} of ${targetAltCount})`,
-      existingGreetings: alternate_greetings,
-      maxTokens: Math.min(maxTokens, 4096),
-    });
+  return normalizeDialogueQuotes(normalizeRpMacros(exampleRes.mes_example || "", charName));
+}
+
+/**
+ * Unified Greetings Generator: generates all greetings through ONE identical code path,
+ * guided by the story arc. The first greeting (index 0) is stored as `first_mes`, and
+ * every subsequent greeting (index 1+) is stored as `alternate_greetings`.
+ */
+export async function renderGreetings(options: RenderGreetingsOptions): Promise<RenderedGreetings> {
+  const {
+    spine,
+    provider,
+    botMode = "single",
+    storyArc,
+    minAltGreetings = 3,
+    maxTokens = 4096,
+    steeringInstructions,
+    themes = [],
+    existingDrafts = [],
+    retrievedLore,
+    images,
+  } = options;
+
+  const targetAltCount = Math.max(0, Math.floor(minAltGreetings ?? 3));
+  const arcBeats = parseStoryArcBeats(storyArc);
+  const totalGreetings = Math.max(1 + targetAltCount, arcBeats.length);
+  const greetings: string[] = [];
+
+  for (let i = 0; i < totalGreetings; i++) {
+    let greeting = "";
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      greeting = await renderSingleGreeting({
+        spine,
+        provider,
+        botMode,
+        storyArc,
+        greetingNumber: i + 1,
+        totalGreetings,
+        arcBeat: arcBeats[i],
+        existingGreetings: greetings,
+        steeringInstructions,
+        themeHint: themes[i],
+        draftToImprove: existingDrafts[i]?.trim() || undefined,
+        retrievedLore,
+        images,
+        maxTokens: Math.min(maxTokens, 4096),
+      });
+      if (greeting && greeting.trim()) {
+        break;
+      }
+      console.warn(
+        `[renderGreetings] Slot ${i + 1}/${totalGreetings} attempt ${attempt} returned empty greeting. Retrying...`
+      );
+    }
+
     if (greeting && greeting.trim()) {
-      alternate_greetings.push(greeting);
+      greetings.push(greeting.trim());
     }
   }
 
   return {
-    mes_example: normalizeDialogueQuotes(normalizeRpMacros(exampleRes.mes_example || "", charName)),
-    alternate_greetings,
+    greetings,
+    first_mes: greetings[0] || "",
+    alternate_greetings: greetings.slice(1),
   };
 }

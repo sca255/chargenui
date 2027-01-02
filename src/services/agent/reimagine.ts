@@ -1,11 +1,11 @@
 import type { ProviderConfig, ChatMessage } from "../../types/provider";
 import type { RoleplayCharacter } from "../../types/character";
 import type { AgentModifyResponse } from "./agent-harness";
-import type { AuthoringSpine } from "../generator/spine";
+import { buildFallbackSpineFromCharacter } from "../generator/spine";
 import { routeLLMJson } from "../llm/provider-router";
 import { normalizeRpMacros, normalizeDialogueQuotes } from "../character/macro-engine";
 import { getEffectivePromptConfig } from "../config/prompt-config";
-import { renderExampleMsgsAndAlts } from "../generator/field-renderer";
+import { renderGreetings } from "../generator/field-renderer";
 
 export type ReimagineMode = "redesign" | "inspire";
 
@@ -88,17 +88,15 @@ Format the "description" using bracket tagged bundle sections: [CORE], [ARC], [F
 MANDATORY STORY ARC INTEGRATION (EXACT CONTINUITY & CONDENSATION):
 ${arcText}
 
-CRITICAL RULES FOR SCENARIO & FIRST MESSAGE:
-1. SCENARIO & FIRST MESSAGE (first_mes) MUST specifically represent ACT 1 (the initial entry point, inciting incident, and baseline tension of the Story Arc).
-2. Establish the exact initial dynamic and opening stakes between {{char}} and {{user}}.`;
+CRITICAL RULE FOR SCENARIO:
+- Anchor the stage setting and baseline tension of the card's Scenario to the Story Arc.`;
     } else {
       storyArcDirective = `
 MANDATORY STORY ARC INTEGRATION (INSPIRED / RECONCEPTUALIZED DIRECTION):
 ${arcText}
 
-CRITICAL RULES FOR SCENARIO & FIRST MESSAGE:
-1. SCENARIO & FIRST MESSAGE (first_mes) MUST anchor the inciting dynamic / initial catalyst inspired by Act 1 of the Story Arc.
-2. Establish a fresh, captivating initial meeting dynamic between {{char}} and {{user}}.`;
+CRITICAL RULE FOR SCENARIO:
+- Anchor the stage setting and baseline tension of the card's Scenario to the inspired Story Arc.`;
     }
   }
 
@@ -117,13 +115,13 @@ ${isRedesign
 - Preserve the character's core identity, emotional DNA, and voice.
 - Enhance psychological contradictions, visceral subtext, and grounded tension.
 - Eliminate purple-prose cliches, robotic formulas, and sterile pacing.
-- If a Story Arc is provided, strictly condense and align the card (Scenario & First Message = Act 1).`)
+- If a Story Arc is provided, strictly condense and align the card (Scenario grounded in the Story Arc).`)
   : (cfg.reimagine?.inspireObjective
       ? `INSPIRE OBJECTIVE:\n${cfg.reimagine.inspireObjective}`
       : `INSPIRE OBJECTIVE:
 - Create a fresh, inspired alternate interpretation of the character.
 - Keep the emotional core or intriguing premise, but inject novel hooks, fresh setting pressures, elevated stakes, and distinct scene dynamics.
-- If a Story Arc is provided, translate those beats into vibrant scene possibilities (Scenario & First Message = Act 1).`)
+- If a Story Arc is provided, ground the Scenario in the inspired Story Arc.`)
 }
 
 ${formatGuidance}
@@ -131,14 +129,15 @@ ${formatGuidance}
 VOICE & PERSONALITY GUIDELINES (from Active Profile):
 ${cfg.fieldRenderers?.personality?.guidance || "Write a performative voice specification: cadence, dialect/register, lexicon, forbidden words, and physical tells."}
 
-SCENARIO & GREETING GUIDELINES (from Active Profile):
-${cfg.fieldRenderers?.scenarioAndFirstMes?.firstMesRule || "Sensory-rich Turn-0 opening in voiced third-person limited following {{char}}'s lens. Never narrate {{user}}'s actions or thoughts."}
+SCENARIO GUIDELINES (from Active Profile):
+${cfg.fieldRenderers?.scenarioAndFirstMes?.scenarioRule || "Neutral third-person stage frame ending with Scene-objective:"}
 
 CRITICAL OUTPUT CONSTRAINTS:
 - Output STRICT JSON matching the schema below.
 - Do NOT output markdown code fences around the JSON or conversational chatter.
 - "system_prompt" MUST be empty string (""). Any AI steering belongs in "post_history_instructions".
-- Use {{char}} and {{user}} for standard roleplay macros.`;
+- Use {{char}} and {{user}} for standard roleplay macros.
+- Do NOT emit first_mes or alternate_greetings in this JSON; all greetings are generated together in the unified greetings pass.`;
 
   const userPrompt = `ORIGINAL CHARACTER:
 Name: ${character.name}
@@ -173,7 +172,6 @@ OUTPUT STRICT JSON WITH THIS SCHEMA:
   "description": "...",
   "personality": "...",
   "scenario": "...",
-  "first_mes": "...",
   "mes_example": "...",
   "post_history_instructions": "...",
   "creator_notes": "...",
@@ -194,65 +192,35 @@ OUTPUT STRICT JSON WITH THIS SCHEMA:
   const finalName = rawJson.name?.trim() || charName;
   const finalNickname = rawJson.nickname?.trim() || character.nickname || finalName;
 
-  // Render Alternate Greetings DIRECTLY via dedicated chunked/batched pipeline
-  console.log(`[executeReimagine] Generating ${targetAltCount} alternate greetings directly via batched renderExampleMsgsAndAlts...`);
-  let normalizedAlts: string[] = [];
+  // Render ALL greetings (index 0 -> first_mes, index 1+ -> alternate_greetings) via the single unified pipeline
+  console.log(`[executeReimagine] Generating unified greetings (min alts: ${targetAltCount}) via renderGreetings...`);
+  let finalFirstMes = character.first_mes || "";
+  let finalAlts: string[] = character.alternate_greetings || [];
   try {
-    const existingSpine = (character.extensions as any)?.["chargenui:authoringSpine"] as AuthoringSpine | undefined;
-    const spineForAlts: AuthoringSpine = existingSpine || {
+    const spineForGreetings = buildFallbackSpineFromCharacter(character, {
       name: finalName,
       tags: Array.isArray(rawJson.tags) ? rawJson.tags : (character.tags || []),
-      archetype: character.archetype || "Character",
-      central_contradiction: character.central_contradiction || "Duty vs Desire",
-      values: [],
-      experiences: [],
-      reaction_gradient: {
-        wont: "",
-        craves: "",
-        neutral: "",
-        will: "",
-        trust_gate: ""
-      },
-      triggers: [],
-      form: rawJson.description || character.description || "",
-      voice: {
-        cadence: "Standard spoken cadence with natural contractions",
-        dialect_register: "Standard",
-        signature_lexicon: [],
-        forbidden_words: [],
-        quirks: []
-      },
-      stance_toward_user: "Guarded initial stance with underlying tension",
-      intents: {
-        super_objective: "Pursue active personal goals",
-        obstacle: "Internal defenses and external pressures",
-        strategy: "Evaluate and challenge {{user}}"
-      },
-      scene_frame: {
-        setting: rawJson.scenario || character.scenario || "",
-        atmosphere: "Tense and dynamic",
-        scene_objective: "Establish presence and test boundaries"
-      }
-    };
+      description: rawJson.description || character.description || "",
+      scenario: rawJson.scenario || character.scenario || "",
+    });
 
-    const dedicatedAltsRes = await renderExampleMsgsAndAlts(
-      spineForAlts,
+    const greetingsRes = await renderGreetings({
+      spine: spineForGreetings,
       provider,
-      "single",
-      arcText || storyArc,
-      targetAltCount,
-      32768
-    );
+      botMode: "single",
+      storyArc: arcText || storyArc,
+      minAltGreetings: targetAltCount,
+      maxTokens: 4096,
+    });
 
-    if (dedicatedAltsRes.alternate_greetings && dedicatedAltsRes.alternate_greetings.length > 0) {
-      normalizedAlts = dedicatedAltsRes.alternate_greetings.map((g) =>
+    if (greetingsRes.greetings.length > 0) {
+      finalFirstMes = normalizeDialogueQuotes(normalizeRpMacros(greetingsRes.first_mes, finalName, finalNickname));
+      finalAlts = greetingsRes.alternate_greetings.map((g) =>
         normalizeDialogueQuotes(normalizeRpMacros(g, finalName, finalNickname))
       );
     }
-  } catch (altErr) {
-    console.warn("[executeReimagine] Error during chunked alternate greetings generation:", altErr);
-    // If dedicated generation fails, keep existing alternate greetings
-    normalizedAlts = character.alternate_greetings || [];
+  } catch (greetErr) {
+    console.warn("[executeReimagine] Error during unified greetings generation:", greetErr);
   }
 
   const updatedCharacter: RoleplayCharacter = {
@@ -262,9 +230,9 @@ OUTPUT STRICT JSON WITH THIS SCHEMA:
     description: normalizeRpMacros(rawJson.description || character.description || "", finalName, finalNickname),
     personality: normalizeRpMacros(rawJson.personality || character.personality || "", finalName, finalNickname),
     scenario: normalizeRpMacros(rawJson.scenario || character.scenario || "", finalName, finalNickname),
-    first_mes: normalizeDialogueQuotes(normalizeRpMacros(rawJson.first_mes || character.first_mes || "", finalName, finalNickname)),
+    first_mes: finalFirstMes,
     mes_example: normalizeDialogueQuotes(normalizeRpMacros(rawJson.mes_example || character.mes_example || "", finalName, finalNickname)),
-    alternate_greetings: normalizedAlts.length > 0 ? normalizedAlts : (character.alternate_greetings || []),
+    alternate_greetings: finalAlts,
     system_prompt: "", // Strictly banned
     post_history_instructions: normalizeRpMacros(rawJson.post_history_instructions || character.post_history_instructions || "", finalName, finalNickname),
     creator_notes: rawJson.creator_notes || character.creator_notes || "",

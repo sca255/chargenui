@@ -464,13 +464,14 @@ async function handleRegenerateGreetingsSpine() {
 
     const res = await apiPost("/api/enhance", payload);
     
-    if (res.character && res.character.alternate_greetings) {
+    if (res.character && Array.isArray(res.character.alternate_greetings)) {
       state.character = { ...state.character, ...res.character };
       updateActiveCardBadge();
       syncStateToUI();
-      recordSnapshot(`Regenerated ${res.character.alternate_greetings.length} Greetings with Spine: ${state.character.name}`);
-      
-      showIpcToast(`✅ Regenerated ${res.character.alternate_greetings.length} arc-aware greetings!`, "success");
+      const totalGreetings = (res.character.first_mes ? 1 : 0) + res.character.alternate_greetings.length;
+      recordSnapshot(`Regenerated ${totalGreetings} Greetings with Spine: ${state.character.name}`);
+
+      showIpcToast(`✅ Regenerated ${totalGreetings} arc-aware greetings (1 first_mes + ${res.character.alternate_greetings.length} alternates)!`, "success");
       closeRegenGreetingsSpineModal();
     } else {
       throw new Error("No greetings returned from regeneration");

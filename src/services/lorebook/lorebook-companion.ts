@@ -9,8 +9,9 @@ import { synthesizeAuthoringSpine } from "../generator/spine";
 import {
   renderDescriptionField,
   renderPersonalityField,
-  renderScenarioAndFirstMessage,
-  renderExampleMsgsAndAlts,
+  renderScenarioField,
+  renderExampleMessagesField,
+  renderGreetings,
 } from "../generator/field-renderer";
 import { normalizeRpMacros, normalizeDialogueQuotes } from "../character/macro-engine";
 import { LOREBOOK_COMPANION_CONTRACT } from "../agent/agent-harness";
@@ -265,10 +266,17 @@ AUTHORING DIRECTIVES:
   const personality = await renderPersonalityField(spine, request.provider, "single");
 
   await sleep(200);
-  const sceneData = await renderScenarioAndFirstMessage(spine, request.provider, "single");
+  const scenario = await renderScenarioField(spine, request.provider, "single");
 
   await sleep(200);
-  const dialogueData = await renderExampleMsgsAndAlts(spine, request.provider, "single");
+  const mesExample = await renderExampleMessagesField(spine, request.provider, "single");
+
+  await sleep(200);
+  const greetingsData = await renderGreetings({
+    spine,
+    provider: request.provider,
+    botMode: "single",
+  });
 
   // Stage 3: Assemble Character Card with Embedded Lorebook
   const character: RoleplayCharacter = {
@@ -276,12 +284,10 @@ AUTHORING DIRECTIVES:
     name: charName,
     description: normalizeRpMacros(description, charName),
     personality: normalizeRpMacros(personality, charName),
-    scenario: normalizeRpMacros(sceneData.scenario, charName),
-    first_mes: normalizeDialogueQuotes(normalizeRpMacros(sceneData.first_mes, charName)),
-    mes_example: normalizeDialogueQuotes(normalizeRpMacros(dialogueData.mes_example, charName)),
-    alternate_greetings: Array.isArray(dialogueData.alternate_greetings)
-      ? dialogueData.alternate_greetings.map((g) => normalizeDialogueQuotes(normalizeRpMacros(g, charName)))
-      : [],
+    scenario: normalizeRpMacros(scenario, charName),
+    first_mes: normalizeDialogueQuotes(normalizeRpMacros(greetingsData.first_mes, charName)),
+    mes_example: normalizeDialogueQuotes(normalizeRpMacros(mesExample, charName)),
+    alternate_greetings: greetingsData.alternate_greetings.map((g) => normalizeDialogueQuotes(normalizeRpMacros(g, charName))),
     system_prompt: "", // Kept strictly empty by design
     post_history_instructions: (() => {
       const parts: string[] = [];

@@ -372,3 +372,58 @@ export async function synthesizeSpineFromCharacter(params: {
 
   return synthesizeAuthoringSpine(spineParams);
 }
+
+/**
+ * Builds a minimal fallback AuthoringSpine from an existing character card
+ * when no stored `chargenui:authoringSpine` extension is present.
+ */
+export function buildFallbackSpineFromCharacter(
+  character: RoleplayCharacter,
+  overrides?: {
+    name?: string;
+    tags?: string[];
+    description?: string;
+    scenario?: string;
+  }
+): AuthoringSpine {
+  const existing = (character.extensions as Record<string, any>)?.["chargenui:authoringSpine"] as AuthoringSpine | undefined;
+  if (existing) {
+    return existing;
+  }
+
+  return {
+    name: overrides?.name || character.name || "Character",
+    tags: overrides?.tags ?? (Array.isArray(character.tags) ? character.tags : []),
+    archetype: character.archetype || "Character",
+    central_contradiction: character.central_contradiction || "Duty vs Desire",
+    values: [],
+    experiences: [],
+    reaction_gradient: {
+      wont: character.reaction_gradient?.wont || "",
+      craves: character.reaction_gradient?.craves || "",
+      neutral: character.reaction_gradient?.neutral || "",
+      will: character.reaction_gradient?.will || "",
+      trust_gate: character.reaction_gradient?.trust_gate || "",
+    },
+    triggers: [],
+    form: overrides?.description || character.description || "",
+    voice: {
+      cadence: character.voice?.cadence || "Standard spoken cadence with natural contractions",
+      dialect_register: character.voice?.dialect_register || "Standard",
+      signature_lexicon: character.voice?.signature_lexicon || [],
+      forbidden_words: character.voice?.forbidden_words || [],
+      quirks: character.voice?.quirks || [],
+    },
+    stance_toward_user: "Guarded initial stance with underlying tension",
+    intents: {
+      super_objective: "Pursue active personal goals",
+      obstacle: "Internal defenses and external pressures",
+      strategy: "Evaluate and challenge {{user}}",
+    },
+    scene_frame: {
+      setting: overrides?.scenario || character.scenario || "",
+      atmosphere: "Tense and dynamic",
+      scene_objective: "Establish presence and test boundaries",
+    },
+  };
+}

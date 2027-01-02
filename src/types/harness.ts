@@ -255,6 +255,8 @@ export interface EnhanceCharacterRequest {
     | "judge_eval"
     | "full_overhaul"
     | "regenerate_with_spine"
+    | "regenerate_without_spine"
+    | "improve_greetings"
     | "continue_arc";
   options?: EnhanceOptions;
   provider: ProviderConfig;

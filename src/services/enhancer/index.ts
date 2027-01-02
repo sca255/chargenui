@@ -109,7 +109,9 @@ export async function processEnhanceRequest(
         alternate_greetings: greetingsResult.alternate_greetings,
       };
       addedAlts = greetingsResult.alternate_greetings;
-      changesSummary.push("Revamped first message with sensory atmosphere and generated 3 alternate greetings.");
+      changesSummary.push(
+        `Revamped scenario and generated ${greetingsResult.greetings.length} greetings (1 first_mes + ${greetingsResult.alternate_greetings.length} alternate).`
+      );
       break;
     }
 
@@ -122,32 +124,40 @@ export async function processEnhanceRequest(
       }
       
       // Use passed options (from modal) with fallback to stored creationInputs
-      const storyArc = req.options?.storyArcOverride ?? creationInputs?.storyArc;
-      const minAltGreetings = req.options?.minAltGreetings ?? creationInputs?.minAltGreetings ?? 3;
-      console.log("[enhancer:regenerate_with_spine] minAltGreetings from request:", minAltGreetings);
+      const storyArc = options.storyArcOverride ?? creationInputs?.storyArc;
+      const minAltGreetings = options.minAltGreetings ?? creationInputs?.minAltGreetings ?? 3;
       
       const greetingsResult = await regenerateGreetingsWithSpine(
         updatedChar,
         spine,
         req.provider,
         storyArc,
-        minAltGreetings
+        minAltGreetings,
+        {
+          steeringInstructions: options.steeringInstructions,
+          retrievedLore: options.retrievedLore,
+          images: (options as any)?.images,
+        }
       );
       
-      // Only update alternate_greetings - NOT scenario, NOT first_mes
+      // Unified greetings path: index 0 -> first_mes, index 1+ -> alternate_greetings.
+      // Scenario and mes_example are decoupled and left untouched.
       updatedChar = {
         ...updatedChar,
+        first_mes: greetingsResult.first_mes,
         alternate_greetings: greetingsResult.alternate_greetings,
       };
       addedAlts = greetingsResult.alternate_greetings;
-      changesSummary.push(`Regenerated ${greetingsResult.alternate_greetings.length} greetings using stored Authoring Spine.`);
+      changesSummary.push(
+        `Regenerated ${greetingsResult.greetings.length} greetings (1 first_mes + ${greetingsResult.alternate_greetings.length} alternate) using stored Authoring Spine.`
+      );
       break;
     }
 
     case "regenerate_without_spine": {
-      const originalPrompt = req.options?.originalPrompt;
-      const storyArc = req.options?.storyArcOverride;
-      const minAltGreetings = req.options?.minAltGreetings ?? 3;
+      const originalPrompt = options.originalPrompt;
+      const storyArc = options.storyArcOverride;
+      const minAltGreetings = options.minAltGreetings ?? 3;
       
       if (!originalPrompt) {
         throw new Error("Original prompt required for non-spine regeneration. Provide options.originalPrompt.");
@@ -157,31 +167,35 @@ export async function processEnhanceRequest(
         updatedChar,
         req.provider,
         originalPrompt,
-        req.options?.storyArcOverride,
-        req.options?.minAltGreetings,
-        (req.options as any)?.images
+        storyArc,
+        minAltGreetings,
+        (options as any)?.images,
+        {
+          steeringInstructions: options.steeringInstructions,
+          retrievedLore: options.retrievedLore,
+        }
       );
       
       updatedChar = {
         ...updatedChar,
+        first_mes: greetingsResult.first_mes,
         alternate_greetings: greetingsResult.alternate_greetings,
       };
       addedAlts = greetingsResult.alternate_greetings;
-      changesSummary.push(`Regenerated ${greetingsResult.alternate_greetings.length} greetings from original prompt (no spine).`);
+      changesSummary.push(
+        `Regenerated ${greetingsResult.greetings.length} greetings (1 first_mes + ${greetingsResult.alternate_greetings.length} alternate) from original prompt (no spine).`
+      );
       break;
     }
 
     case "improve_greetings": {
-      const storyArc = req.options?.storyArcOverride;
-      const steeringInstructions = req.options?.steeringInstructions;
-      const minAltGreetings = req.options?.minAltGreetings;
-      
       const greetingsResult = await improveGreetings(
         updatedChar,
         req.provider,
-        storyArc,
-        steeringInstructions,
-        req.options?.minAltGreetings
+        options.storyArcOverride,
+        options.steeringInstructions,
+        options.minAltGreetings,
+        options.retrievedLore
       );
       
       updatedChar = {
@@ -191,7 +205,9 @@ export async function processEnhanceRequest(
         alternate_greetings: greetingsResult.alternate_greetings,
       };
       addedAlts = greetingsResult.alternate_greetings;
-      changesSummary.push(`Improved first message and ${greetingsResult.alternate_greetings.length} alternate greetings.`);
+      changesSummary.push(
+        `Improved scenario and ${greetingsResult.greetings.length} greetings (1 first_mes + ${greetingsResult.alternate_greetings.length} alternate).`
+      );
       break;
     }
 
