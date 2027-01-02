@@ -787,16 +787,18 @@ document.getElementById("btn-generate-story-arc")?.addEventListener("click", asy
     const hint = (guidanceInput?.value?.trim()) || (el.reimaginePrompt ? el.reimaginePrompt.value.trim() : "");
     const requestedActs = actsInput ? (parseInt(actsInput.value, 10) || 3) : 3;
     const imgs = [];
-    const seen = new Set();
-    const addImg = (u) => {
-      if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
-        seen.add(u);
-        imgs.push(u);
-      }
-    };
-    (state.visionImages || []).forEach(addImg);
-    (state.character?.extensions?.gallery || []).forEach((g) => addImg(g?.dataUrl));
-    addImg(state.character?.avatar);
+    if (state.sendGalleryImagesToAi) {
+      const seen = new Set();
+      const addImg = (u) => {
+        if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
+          seen.add(u);
+          imgs.push(u);
+        }
+      };
+      (state.visionImages || []).forEach(addImg);
+      (state.character?.extensions?.gallery || []).forEach((g) => addImg(g?.dataUrl));
+      addImg(state.character?.avatar);
+    }
 
     const res = await apiPost("/api/story-arc/generate", {
       character: state.character,
@@ -865,16 +867,18 @@ document.getElementById("btn-spark-generate-story-arc")?.addEventListener("click
     const hint = (guidanceInput?.value?.trim()) || "";
     const requestedActs = actsInput ? (parseInt(actsInput.value, 10) || 3) : 3;
     const imgs = [];
-    const seen = new Set();
-    const addImg = (u) => {
-      if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
-        seen.add(u);
-        imgs.push(u);
-      }
-    };
-    (state.visionImages || []).forEach(addImg);
-    (state.character?.extensions?.gallery || []).forEach((g) => addImg(g?.dataUrl));
-    addImg(state.character?.avatar);
+    if (state.sendGalleryImagesToAi) {
+      const seen = new Set();
+      const addImg = (u) => {
+        if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
+          seen.add(u);
+          imgs.push(u);
+        }
+      };
+      (state.visionImages || []).forEach(addImg);
+      (state.character?.extensions?.gallery || []).forEach((g) => addImg(g?.dataUrl));
+      addImg(state.character?.avatar);
+    }
 
     const res = await apiPost("/api/story-arc/generate", {
       character: charPayload,

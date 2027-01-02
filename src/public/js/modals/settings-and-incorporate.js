@@ -170,6 +170,15 @@ function convertDataUrlToPng(dataUrl) {
   });
 }
 
+const sendGalleryChk = document.getElementById("setting-send-gallery-images");
+if (sendGalleryChk) {
+  sendGalleryChk.checked = Boolean(state.sendGalleryImagesToAi);
+  sendGalleryChk.addEventListener("change", () => {
+    state.sendGalleryImagesToAi = Boolean(sendGalleryChk.checked);
+    localStorage.setItem("cg_send_gallery_images_to_ai", String(state.sendGalleryImagesToAi));
+  });
+}
+
 // Export PNG Card (SillyTavern V2 & V3 Dual Embedded)
 el.btnExportPng?.addEventListener("click", async () => {
   syncUIToState();

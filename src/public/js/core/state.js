@@ -31,6 +31,7 @@ export const state = {
 
   visionImageBase64: null,
   visionImages: [],
+  sendGalleryImagesToAi: localStorage.getItem("cg_send_gallery_images_to_ai") === "true",
   envKeys: {},
   selectedThemes: [],
 
