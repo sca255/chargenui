@@ -259,6 +259,13 @@ async function submitWeaverForge() {
       includeHeadcanons: el.genIncludeHeadcanons ? el.genIncludeHeadcanons.checked : true,
       interviewAnswers: answers,
       includeLorebook,
+      imageSendMode: state.imageSendMode || (state.sendGalleryImagesToAi ? "on" : "off"),
+      ...(state.sendGalleryImagesToAi && Array.isArray(state.storyArcImages) && state.storyArcImages.length > 0
+        ? { images: state.storyArcImages }
+        : {}),
+      ...(state.sendGalleryImagesToAi && state.storyArcActImages && Object.keys(state.storyArcActImages).length > 0
+        ? { actImages: state.storyArcActImages }
+        : {}),
       provider: state.provider,
     };
 

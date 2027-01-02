@@ -170,12 +170,19 @@ function convertDataUrlToPng(dataUrl) {
   });
 }
 
-const sendGalleryChk = document.getElementById("setting-send-gallery-images");
-if (sendGalleryChk) {
-  sendGalleryChk.checked = Boolean(state.sendGalleryImagesToAi);
-  sendGalleryChk.addEventListener("change", () => {
-    state.sendGalleryImagesToAi = Boolean(sendGalleryChk.checked);
-    localStorage.setItem("cg_send_gallery_images_to_ai", String(state.sendGalleryImagesToAi));
+const sendGalleryModeSel = document.getElementById("setting-send-gallery-images-mode");
+if (sendGalleryModeSel) {
+  sendGalleryModeSel.value = state.imageSendMode || (state.sendGalleryImagesToAi ? "on" : "off");
+  sendGalleryModeSel.addEventListener("change", () => {
+    const mode = ["off", "on", "fragmented"].includes(sendGalleryModeSel.value)
+      ? sendGalleryModeSel.value
+      : "off";
+    state.imageSendMode = mode;
+    state.sendGalleryImagesToAi = mode !== "off";
+    localStorage.setItem("cg_send_gallery_images_to_ai", mode);
+    if (typeof window.refreshStoryArcImagePickers === "function") {
+      window.refreshStoryArcImagePickers();
+    }
   });
 }
 

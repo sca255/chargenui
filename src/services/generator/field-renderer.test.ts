@@ -172,6 +172,39 @@ describe("unified renderGreetings", () => {
     expect(res.first_mes).toBe("First scene.");
     expect(res.alternate_greetings).toEqual(["Second scene after retry."]);
   });
+
+  it("maps per-act images into each greeting slot and respects fragmented mode", async () => {
+    const img1 = "data:image/png;base64,ONE";
+    const img2 = "data:image/png;base64,TWO";
+    const img3 = "data:image/png;base64,THREE";
+    const arcWithImgs = `Act 1: Vault [Images: 1, 3]
+First beat.
+Act 2: Bridge [Image 2]
+Second beat.`;
+
+    nextResponses = [
+      { greeting: "Scene 1." },
+      { greeting: "Scene 2." },
+    ];
+
+    await renderGreetings({
+      spine,
+      provider,
+      storyArc: arcWithImgs,
+      minAltGreetings: 1,
+      images: [img1, img2, img3],
+      imageSendMode: "on",
+    });
+
+    const firstImgs = calls[0].messages[1].content
+      .filter((p: any) => p.type === "image_url")
+      .map((p: any) => p.image_url.url);
+    const secondImgs = calls[1].messages[1].content
+      .filter((p: any) => p.type === "image_url")
+      .map((p: any) => p.image_url.url);
+    expect(firstImgs).toEqual([img1, img3]);
+    expect(secondImgs).toEqual([img2]);
+  });
 });
 
 describe("regenerate_with_spine integration", () => {

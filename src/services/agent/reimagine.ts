@@ -19,11 +19,14 @@ export interface ReimagineRequest {
   themes?: string[];
   genre?: string;
   chatHistory?: { role: "user" | "assistant"; content: string }[];
+  images?: string[];
+  imageSendMode?: "off" | "on" | "fragmented";
+  actImages?: Record<number, string[]>;
   provider: ProviderConfig;
 }
 
 export async function executeReimagine(req: ReimagineRequest): Promise<AgentModifyResponse & { mode: ReimagineMode }> {
-  const { character, mode, prompt = "", eraPromptSnippet, storyArc, format = "bbcode", themes, genre, provider } = req;
+  const { character, mode, prompt = "", eraPromptSnippet, storyArc, format = "bbcode", themes, genre, images, imageSendMode, actImages, provider } = req;
   const cfg = getEffectivePromptConfig(provider);
   const isRedesign = mode === "redesign";
   const charName = character.name || "Character";
@@ -210,6 +213,9 @@ OUTPUT STRICT JSON WITH THIS SCHEMA:
       botMode: "single",
       storyArc: arcText || storyArc,
       minAltGreetings: targetAltCount,
+      images,
+      imageSendMode,
+      actImages,
       maxTokens: 4096,
     });
 

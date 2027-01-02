@@ -542,6 +542,13 @@ async function executeForgeOrReroll(isReroll = false, customSteer = "") {
       searchQuery: (el.genSearchQuery ? el.genSearchQuery.value.trim() : "") || concept,
       includeHeadcanons: el.genIncludeHeadcanons ? el.genIncludeHeadcanons.checked : true,
       steeringInstructions: customSteer || (el.enhanceSteeringNotes ? el.enhanceSteeringNotes.value.trim() : undefined) || undefined,
+      imageSendMode: state.imageSendMode || (state.sendGalleryImagesToAi ? "on" : "off"),
+      ...(state.sendGalleryImagesToAi && Array.isArray(state.storyArcImages) && state.storyArcImages.length > 0
+        ? { images: state.storyArcImages }
+        : {}),
+      ...(state.sendGalleryImagesToAi && state.storyArcActImages && Object.keys(state.storyArcActImages).length > 0
+        ? { actImages: state.storyArcActImages }
+        : {}),
       provider: state.provider
     };
 

@@ -19,6 +19,9 @@ export interface GenerateCharacterRequest {
   botMode?: "single" | "multi_character" | "rpg_world"; // Single character, multi-character cast, or RPG world/GM bot
   storyArc?: string; // Narrative trajectory / arc guidance to steer greetings and scenario
   minAltGreetings?: number; // Minimum number of alternate greetings to generate (defaults to 3)
+  images?: string[]; // Optional reference/gallery data URLs for multimodal greeting continuity
+  imageSendMode?: "off" | "on" | "fragmented"; // Controls how images are passed to the LLM
+  actImages?: Record<number, string[]>; // Optional per-greeting-index image URLs mapped from story arc acts
   provider: ProviderConfig;
 }
 
@@ -201,6 +204,9 @@ export interface EnhanceOptions {
   styleTargetFormat?: "prose" | "boostyle" | "wxx" | "example_messages";
   literaryRegister?: "victorian_gothic" | "gritty_noir" | "cyber_street" | "light_novel" | "pulp_fantasy" | "erotic_romance" | "custom";
   customRegisterDescription?: string;
+  images?: string[];
+  imageSendMode?: "off" | "on" | "fragmented";
+  actImages?: Record<number, string[]>;
 }
 
 // LLM as Judge Types

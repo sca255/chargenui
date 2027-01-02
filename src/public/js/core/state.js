@@ -31,7 +31,18 @@ export const state = {
 
   visionImageBase64: null,
   visionImages: [],
-  sendGalleryImagesToAi: localStorage.getItem("cg_send_gallery_images_to_ai") === "true",
+  imageSendMode: (() => {
+    const raw = localStorage.getItem("cg_send_gallery_images_to_ai");
+    if (raw === "fragmented" || raw === "on" || raw === "off") return raw;
+    if (raw === "true") return "on";
+    return "off";
+  })(),
+  sendGalleryImagesToAi: (() => {
+    const raw = localStorage.getItem("cg_send_gallery_images_to_ai");
+    return raw === "on" || raw === "fragmented" || raw === "true";
+  })(),
+  storyArcImages: [],
+  storyArcActImages: {},
   envKeys: {},
   selectedThemes: [],
 

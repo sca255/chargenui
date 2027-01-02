@@ -404,19 +404,85 @@ class BackendBridge(QObject):
     @Slot(str)
     @Slot(str, int)
     @Slot(str, int, str)
-    def generateStoryArcForReimagine(self, hint: str, min_acts: int = 3, mode: str = "redesign"):
+    @Slot(str, int, str, bool, bool, str, str)
+    def generateStoryArcForReimagine(
+        self,
+        hint: str,
+        min_acts: int = 3,
+        mode: str = "redesign",
+        use_images: bool = False,
+        image_only: bool = False,
+        image_send_mode: str = "on",
+        selected_gallery_indices_json: str = "",
+    ):
         acts_count = max(1, min_acts)
-        self._set_status(f"📜 Generating Story Arc ({acts_count} acts)...", True, "story_arc")
+        effective_mode = (image_send_mode or "on").strip().lower()
+        if effective_mode not in ("off", "on", "fragmented"):
+            effective_mode = "on"
+
+        images = []
+        if image_only or (use_images and effective_mode != "off"):
+            ext = self._card.get("extensions") or {}
+            gallery = ext.get("gallery") if isinstance(ext.get("gallery"), list) else []
+            selected_indices = None
+            if selected_gallery_indices_json and selected_gallery_indices_json.strip():
+                try:
+                    parsed = json.loads(selected_gallery_indices_json)
+                    if isinstance(parsed, list):
+                        selected_indices = [int(i) for i in parsed if isinstance(i, (int, float))]
+                except Exception:
+                    selected_indices = None
+
+            seen = set()
+            def _add_img(u):
+                if isinstance(u, str) and u.startswith("data:image/") and u not in seen:
+                    seen.add(u)
+                    images.append(u)
+
+            if selected_indices is not None:
+                for idx in selected_indices:
+                    if 0 <= idx < len(gallery) and isinstance(gallery[idx], dict):
+                        _add_img(gallery[idx].get("dataUrl"))
+            else:
+                for g in gallery:
+                    if isinstance(g, dict):
+                        _add_img(g.get("dataUrl"))
+
+            # Never send avatar in image-only mode
+            if not image_only:
+                _add_img(self._card.get("avatar"))
+
+        if image_only and not images:
+            self.errorOccurred.emit("Image-Only Story Arc mode requires at least one selected gallery image (avatar is excluded).")
+            return
+
+        status_label = (
+            f"📜 Generating Image-Only Story Arc ({len(images)} image(s), {effective_mode})..."
+            if image_only
+            else f"📜 Generating Story Arc ({acts_count} acts)..."
+        )
+        self._set_status(status_label, True, "story_arc")
 
         def run():
             try:
-                payload = {
-                    "character": self._card,
-                    "roughStoryHint": hint or "",
-                    "minActs": acts_count,
-                    "mode": mode or "redesign",
-                    "provider": self._provider,
-                }
+                if image_only:
+                    payload = {
+                        "imageOnly": True,
+                        "mode": "image_only",
+                        "imageSendMode": "on" if effective_mode == "off" else effective_mode,
+                        "images": images,
+                        "provider": self._provider,
+                    }
+                else:
+                    payload = {
+                        "character": self._card,
+                        "roughStoryHint": hint or "",
+                        "minActs": acts_count,
+                        "mode": mode or "redesign",
+                        "imageSendMode": effective_mode if (use_images and images) else "off",
+                        "images": images,
+                        "provider": self._provider,
+                    }
                 res = requests.post(
                     f"{self._backend_url}/api/story-arc/generate",
                     json=payload,
@@ -425,7 +491,17 @@ class BackendBridge(QObject):
                 if res.status_code == 200:
                     data = res.json()
                     self.storyArcReady.emit(data)
-                    self.notification.emit(f"📜 {acts_count}-Act Story Arc synthesized!")
+                    gen_acts = len(data.get("acts") or [])
+                    img_cnt = int(data.get("imageCount") or 0)
+                    batches = data.get("fragmentedBatches")
+                    msg = f"📜 Drafted {gen_acts or acts_count} act(s)"
+                    if img_cnt > 0:
+                        msg += f" from {img_cnt} image(s)"
+                    if batches and batches > 1:
+                        msg += f" ({batches} fragmented batches)"
+                    if data.get("warning") or data.get("truncated"):
+                        msg += " — ⚠️ " + str(data.get("warning") or "output may be truncated")
+                    self.notification.emit(msg)
                 else:
                     self.errorOccurred.emit("Story Arc failed: " + res.text)
             except Exception as e:

@@ -136,7 +136,9 @@ export async function processEnhanceRequest(
         {
           steeringInstructions: options.steeringInstructions,
           retrievedLore: options.retrievedLore,
-          images: (options as any)?.images,
+          images: options.images,
+          imageSendMode: options.imageSendMode,
+          actImages: options.actImages,
         }
       );
       
@@ -169,10 +171,12 @@ export async function processEnhanceRequest(
         originalPrompt,
         storyArc,
         minAltGreetings,
-        (options as any)?.images,
+        options.images,
         {
           steeringInstructions: options.steeringInstructions,
           retrievedLore: options.retrievedLore,
+          imageSendMode: options.imageSendMode,
+          actImages: options.actImages,
         }
       );
       
@@ -195,7 +199,12 @@ export async function processEnhanceRequest(
         options.storyArcOverride,
         options.steeringInstructions,
         options.minAltGreetings,
-        options.retrievedLore
+        options.retrievedLore,
+        {
+          images: options.images,
+          imageSendMode: options.imageSendMode,
+          actImages: options.actImages,
+        }
       );
       
       updatedChar = {

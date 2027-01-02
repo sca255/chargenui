@@ -46,10 +46,17 @@
 </label>
 </div>
 <div class="form-group" style="margin-top: 8px;">
-<label style="display: flex; align-items: center; gap: 8px; cursor: pointer; font-size: 12px; color: var(--text-main);">
-<input type="checkbox" id="setting-send-gallery-images" />
-<span><strong>Send Gallery &amp; Reference Images to AI</strong> (let AI inspect attached/gallery images for Story Arcs &amp; Alternate Greetings)</span>
+<label class="form-label" for="setting-send-gallery-images-mode" style="font-size: 12px; margin-bottom: 4px;">
+  <strong>Send Gallery &amp; Reference Images to AI</strong>
 </label>
+<select class="form-select" id="setting-send-gallery-images-mode" style="font-size: 12px;">
+  <option value="off">Off — Never send gallery/reference images to AI</option>
+  <option value="on">On — Send all selected images together in one request</option>
+  <option value="fragmented">Fragmented — Send images in small batches (for short-context models)</option>
+</select>
+<div style="font-size: 11px; color: var(--text-muted); margin-top: 4px;">
+  Controls how attached/gallery images are sent for Story Arcs &amp; Greetings. <strong>Fragmented</strong> sends 2 images per batch with a rolling act summary so short-context models can handle many images.
+</div>
 </div>
 <div style="margin: 18px 0 10px; border-top: 1px solid var(--border-color); padding-top: 14px;">
 <div style="font-size: 13px; font-weight: 700; color: var(--accent-cyan); margin-bottom: 4px;">

@@ -9,6 +9,8 @@ ScrollView {
     Theme { id: theme }
 
     property string mode: "redesign"
+    property var excludedGalleryIndices: ({})
+    property var galleryList: (bridge.card && bridge.card.extensions && bridge.card.extensions.gallery) ? bridge.card.extensions.gallery : []
 
     Connections {
         target: bridge
@@ -23,6 +25,20 @@ ScrollView {
         function onStoryArcReady(data) {
             if (data.storyArc) {
                 arcField.text = data.storyArc
+            }
+            var actCount = (data.acts && data.acts.length) ? data.acts.length : 0
+            var imgCount = data.imageCount || 0
+            var batches = data.fragmentedBatches || 0
+            var summary = actCount > 0 ? ("✓ Drafted " + actCount + " act(s)") : "✓ Story arc updated"
+            if (imgCount > 0) summary += " from " + imgCount + " image(s)"
+            if (batches > 1) summary += " (" + batches + " fragmented batches)"
+            arcStatusText.text = summary
+            arcStatusText.visible = true
+            if (data.warning || data.truncated) {
+                arcWarningText.text = "⚠️ " + (data.warning || "Output may have been truncated near the token limit.")
+                arcWarningText.visible = true
+            } else {
+                arcWarningText.visible = false
             }
         }
     }
@@ -204,6 +220,7 @@ ScrollView {
 
                 RowLayout {
                     Layout.fillWidth: true
+                    spacing: 6
                     Text {
                         text: "📜 Narrative Story Arc"
                         color: theme.accentCyan
@@ -217,10 +234,76 @@ ScrollView {
                         onClicked: {
                             var hint = arcGuidanceField.text.trim() || promptField.text.trim()
                             var acts = parseInt(actsField.text) || 3
-                            bridge.generateStoryArcForReimagine(hint, acts, root.mode)
+                            var selected = []
+                            for (var gi = 0; gi < root.galleryList.length; gi++) {
+                                if (!root.excludedGalleryIndices[gi]) selected.push(gi)
+                            }
+                            var modeVal = imgModeBox.currentText === "Fragmented" ? "fragmented" : (imgModeBox.currentText === "Off" ? "off" : "on")
+                            bridge.generateStoryArcForReimagine(
+                                hint,
+                                acts,
+                                root.mode,
+                                useImagesCheck.checked || imageOnlyCheck.checked,
+                                imageOnlyCheck.checked,
+                                modeVal,
+                                JSON.stringify(selected)
+                            )
                         }
                         background: Rectangle { radius: 4; color: theme.bgInput; border.color: theme.accentCyan }
                         contentItem: Text { text: parent.text; color: theme.accentCyan; font.pixelSize: 10; font.bold: true }
+                    }
+                }
+
+                RowLayout {
+                    Layout.fillWidth: true
+                    spacing: 8
+                    CheckBox {
+                        id: useImagesCheck
+                        text: "Use Images"
+                        checked: true
+                        enabled: !imageOnlyCheck.checked
+                        font.pixelSize: 10
+                    }
+                    CheckBox {
+                        id: imageOnlyCheck
+                        text: "Image Only (no min/max, no avatar)"
+                        checked: false
+                        font.pixelSize: 10
+                        onCheckedChanged: {
+                            if (checked) {
+                                useImagesCheck.checked = true
+                                if (imgModeBox.currentIndex === 0) imgModeBox.currentIndex = 1
+                            }
+                        }
+                    }
+                    ComboBox {
+                        id: imgModeBox
+                        implicitWidth: 105
+                        model: ["Off", "On", "Fragmented"]
+                        currentIndex: 1
+                        font.pixelSize: 10
+                    }
+                }
+
+                Flow {
+                    Layout.fillWidth: true
+                    spacing: 6
+                    visible: root.galleryList.length > 0
+                    Repeater {
+                        model: root.galleryList
+                        delegate: CheckBox {
+                            required property var modelData
+                            required property int index
+                            text: (modelData && modelData.name) ? modelData.name : ("Img " + (index + 1))
+                            checked: !root.excludedGalleryIndices[index]
+                            font.pixelSize: 9
+                            onToggled: {
+                                var next = Object.assign({}, root.excludedGalleryIndices)
+                                if (checked) delete next[index]
+                                else next[index] = true
+                                root.excludedGalleryIndices = next
+                            }
+                        }
                     }
                 }
 
@@ -230,6 +313,7 @@ ScrollView {
                     TextField {
                         id: arcGuidanceField
                         Layout.fillWidth: true
+                        enabled: !imageOnlyCheck.checked
                         placeholderText: "Optional story guidance / plot beat..."
                         font.pixelSize: 11
                         color: theme.textMain
@@ -243,6 +327,7 @@ ScrollView {
                     TextField {
                         id: actsField
                         implicitWidth: 44
+                        enabled: !imageOnlyCheck.checked
                         text: "3"
                         font.pixelSize: 11
                         horizontalAlignment: TextInput.AlignHCenter
@@ -260,6 +345,25 @@ ScrollView {
                     font.pixelSize: 11
                     color: theme.textMain
                     background: Rectangle { color: theme.bgInput; radius: theme.radiusSm; border.color: theme.borderMain }
+                }
+
+                Text {
+                    id: arcStatusText
+                    Layout.fillWidth: true
+                    visible: false
+                    color: "#6ee7b7"
+                    font.pixelSize: 10
+                    font.bold: true
+                    wrapMode: Text.Wrap
+                }
+
+                Text {
+                    id: arcWarningText
+                    Layout.fillWidth: true
+                    visible: false
+                    color: "#fbbf24"
+                    font.pixelSize: 10
+                    wrapMode: Text.Wrap
                 }
             }
         }

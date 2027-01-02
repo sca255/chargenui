@@ -40,6 +40,9 @@ export async function punchUpGreetingsAndAlts(
     steeringInstructions: options?.steeringInstructions,
     themes: (customThemes || []).filter((t) => Boolean(t && t.trim())),
     retrievedLore: options?.retrievedLore,
+    images: options?.images,
+    imageSendMode: options?.imageSendMode,
+    actImages: options?.actImages,
   });
 
   return {
@@ -63,6 +66,8 @@ export async function regenerateGreetingsWithSpine(
     steeringInstructions?: string;
     retrievedLore?: string;
     images?: string[];
+    imageSendMode?: "off" | "on" | "fragmented";
+    actImages?: Record<number, string[]>;
   }
 ): Promise<RenderedGreetings> {
   return renderGreetings({
@@ -74,6 +79,8 @@ export async function regenerateGreetingsWithSpine(
     steeringInstructions: options?.steeringInstructions,
     retrievedLore: options?.retrievedLore,
     images: options?.images,
+    imageSendMode: options?.imageSendMode,
+    actImages: options?.actImages,
   });
 }
 
@@ -92,6 +99,8 @@ export async function regenerateGreetingsWithoutSpine(
   options?: {
     steeringInstructions?: string;
     retrievedLore?: string;
+    imageSendMode?: "off" | "on" | "fragmented";
+    actImages?: Record<number, string[]>;
   }
 ): Promise<RenderedGreetings> {
   const spine = buildFallbackSpineFromCharacter(char);
@@ -111,6 +120,8 @@ export async function regenerateGreetingsWithoutSpine(
     steeringInstructions: combinedSteering || undefined,
     retrievedLore: options?.retrievedLore,
     images,
+    imageSendMode: options?.imageSendMode,
+    actImages: options?.actImages,
   });
 }
 
@@ -124,7 +135,12 @@ export async function improveGreetings(
   storyArc?: string,
   steeringInstructions?: string,
   minAltGreetings?: number,
-  retrievedLore?: string
+  retrievedLore?: string,
+  options?: {
+    images?: string[];
+    imageSendMode?: "off" | "on" | "fragmented";
+    actImages?: Record<number, string[]>;
+  }
 ): Promise<{
   scenario: string;
   first_mes: string;
@@ -155,6 +171,9 @@ export async function improveGreetings(
     steeringInstructions,
     existingDrafts,
     retrievedLore,
+    images: options?.images,
+    imageSendMode: options?.imageSendMode,
+    actImages: options?.actImages,
   });
 
   return {

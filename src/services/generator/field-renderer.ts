@@ -8,6 +8,7 @@ import { routeLLMCompletion, routeLLMJson } from "../llm/provider-router";
 import { getActivePromptConfig, getEffectivePromptConfig } from "../config/prompt-config";
 import { normalizeRpMacros, normalizeDialogueQuotes } from "../character/macro-engine";
 import { getGenreFidelityDirective } from "../character/genre-helper";
+import { parseStoryArcActs } from "../character/story-arc-parser";
 
 /**
  * Renders the Description field from the Spine
@@ -216,6 +217,7 @@ const GREETING_HUMAN_CRAFT_RULES = `NATURAL HUMAN PROSE & DIALOGUE CRAFT (CRITIC
 export interface StoryArcBeat {
   label: string;
   description: string;
+  imageIndices?: number[];
 }
 
 export interface RenderGreetingsOptions {
@@ -230,6 +232,8 @@ export interface RenderGreetingsOptions {
   existingDrafts?: string[];
   retrievedLore?: string;
   images?: string[];
+  imageSendMode?: "off" | "on" | "fragmented";
+  actImages?: Record<number, string[]>;
 }
 
 export interface RenderedGreetings {
@@ -239,14 +243,10 @@ export interface RenderedGreetings {
 }
 
 export function parseStoryArcBeats(storyArc?: string): StoryArcBeat[] {
-  const trimmed = (storyArc || "").trim();
-  if (!trimmed) return [];
-  const matches = [
-    ...trimmed.matchAll(/(?:^|\n)\s*Act\s*(\d+)[:\s\-]+([^\n]+)\n*([\s\S]*?)(?=(?:\n\s*Act\s*\d+[:\s\-])|$)/gi),
-  ];
-  return matches.map((m) => ({
-    label: `Act ${m[1]}: ${m[2].trim()}`,
-    description: m[3].trim(),
+  return parseStoryArcActs(storyArc).map((act) => ({
+    label: `Act ${act.act}: ${act.title}`,
+    description: act.description,
+    ...(act.imageIndices && act.imageIndices.length > 0 ? { imageIndices: act.imageIndices } : {}),
   }));
 }
 
@@ -359,7 +359,7 @@ LENGTH & FORMAT:
 }`;
 
   const validImages = Array.isArray(images)
-    ? images.filter((u) => typeof u === "string" && u.startsWith("data:image/")).slice(0, 6)
+    ? images.filter((u) => typeof u === "string" && u.startsWith("data:image/"))
     : [];
 
   const userContent: ChatMessage["content"] =
@@ -369,7 +369,7 @@ LENGTH & FORMAT:
             type: "text",
             text:
               prompt +
-              "\n\nVISUAL REFERENCE IMAGES:\nStudy the attached character/scene image(s) in detail (wardrobe, props, setting, lighting, mood) and use them as inspiration for this opening greeting.",
+              "\n\nVISUAL REFERENCE IMAGES:\nStudy the attached character/scene image(s) in detail (wardrobe, props, setting, lighting, mood) and ground this opening greeting in them.",
           },
           ...validImages.map((url) => ({ type: "image_url" as const, image_url: { url } })),
         ]
@@ -534,7 +534,16 @@ export async function renderGreetings(options: RenderGreetingsOptions): Promise<
     existingDrafts = [],
     retrievedLore,
     images,
+    imageSendMode,
+    actImages,
   } = options;
+
+  const validAllImages =
+    imageSendMode === "off"
+      ? []
+      : Array.isArray(images)
+      ? images.filter((u) => typeof u === "string" && u.startsWith("data:image/"))
+      : [];
 
   const targetAltCount = Math.max(0, Math.floor(minAltGreetings ?? 3));
   const arcBeats = parseStoryArcBeats(storyArc);
@@ -542,6 +551,26 @@ export async function renderGreetings(options: RenderGreetingsOptions): Promise<
   const greetings: string[] = [];
 
   for (let i = 0; i < totalGreetings; i++) {
+    const beat = arcBeats[i];
+    let slotImages: string[] = [];
+    if (imageSendMode !== "off") {
+      const explicitActImgs = Array.isArray(actImages?.[i])
+        ? actImages![i].filter((u) => typeof u === "string" && u.startsWith("data:image/"))
+        : [];
+      if (explicitActImgs.length > 0) {
+        slotImages = explicitActImgs;
+      } else if (beat?.imageIndices?.length && validAllImages.length > 0) {
+        slotImages = beat.imageIndices
+          .map((idx) => validAllImages[idx])
+          .filter((u): u is string => Boolean(u));
+      } else if (imageSendMode === "fragmented" && validAllImages.length > 0) {
+        // Keep per-greeting context small in fragmented mode
+        slotImages = [validAllImages[i % validAllImages.length]];
+      } else {
+        slotImages = validAllImages;
+      }
+    }
+
     let greeting = "";
     for (let attempt = 1; attempt <= 2; attempt++) {
       greeting = await renderSingleGreeting({
@@ -551,13 +580,13 @@ export async function renderGreetings(options: RenderGreetingsOptions): Promise<
         storyArc,
         greetingNumber: i + 1,
         totalGreetings,
-        arcBeat: arcBeats[i],
+        arcBeat: beat,
         existingGreetings: greetings,
         steeringInstructions,
         themeHint: themes[i],
         draftToImprove: existingDrafts[i]?.trim() || undefined,
         retrievedLore,
-        images,
+        images: slotImages,
         maxTokens: Math.min(maxTokens, 4096),
       });
       if (greeting && greeting.trim()) {

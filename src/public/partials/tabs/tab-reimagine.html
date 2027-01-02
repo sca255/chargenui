@@ -21,9 +21,19 @@
 
 <!-- Story Arc Section & Generator -->
 <div class="form-group" style="background: var(--bg-card); border: 1px solid var(--border-color); border-radius: var(--radius-sm); padding: 10px; margin-bottom: 6px;">
-<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px;">
+<div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; gap: 8px;">
   <label class="form-label" style="margin-bottom: 0; font-weight: 700; color: var(--accent-purple);">📜 Narrative Story Arc</label>
-  <button class="btn btn-sm btn-ghost" id="btn-generate-story-arc" style="font-size: 11px; padding: 2px 8px; color: var(--accent-cyan); border: 1px solid rgba(6, 182, 212, 0.4);" type="button">⚡ Generate Arc</button>
+  <div style="display:flex; align-items:center; gap: 8px; flex-wrap:wrap; justify-content:flex-end;">
+    <label style="display:flex; align-items:center; gap:4px; font-size:10px; color:var(--text-muted); cursor:pointer; white-space:nowrap;" title="Include attached/gallery images when generating this Story Arc (requires master toggle in Settings)">
+      <input type="checkbox" id="reimagine-arc-send-images" checked />
+      <span>👁️ Use Images</span>
+    </label>
+    <label style="display:flex; align-items:center; gap:4px; font-size:10px; color:var(--text-muted); cursor:pointer; white-space:nowrap;" title="Generate story arcs purely from attached/gallery images with no minimum or maximum act count (ignores text prompt, profile, and Acts field)">
+      <input type="checkbox" id="reimagine-arc-image-only" />
+      <span>🖼️ Image Only</span>
+    </label>
+    <button class="btn btn-sm btn-ghost" id="btn-generate-story-arc" style="font-size: 11px; padding: 2px 8px; color: var(--accent-cyan); border: 1px solid rgba(6, 182, 212, 0.4);" type="button">⚡ Generate Arc</button>
+  </div>
 </div>
 <div style="display: flex; gap: 6px; margin-bottom: 6px; align-items: center;">
   <input class="form-input" id="reimagine-arc-guidance" placeholder="Optional story guidance / plot beat..." style="font-size: 11px; flex: 1; padding: 4px 8px;" type="text"/>
@@ -33,6 +43,8 @@
   </div>
 </div>
 <textarea class="form-textarea" id="reimagine-story-arc" placeholder="Act 1: Setup...\nAct 2: Complication...\nAct 3: Climax..." rows="3" style="font-size: 11px;"></textarea>
+<div id="reimagine-arc-image-picker" style="margin-top: 6px; padding: 6px 8px; background: rgba(0,0,0,0.18); border: 1px dashed var(--border-color); border-radius: var(--radius-sm); font-size: 10px;"></div>
+<div id="reimagine-arc-status" class="hidden" style="margin-top: 4px; font-size: 10px; line-height: 1.35;"></div>
 </div>
 
 <!-- Era Selector & Historical Setting (Spark Parity) -->

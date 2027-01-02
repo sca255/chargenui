@@ -735,6 +735,7 @@ export async function runReimagine() {
   const formatSelect = document.getElementById("reimagine-format");
 
   try {
+    const imageSendMode = state.imageSendMode || (state.sendGalleryImagesToAi ? "on" : "off");
     const res = await apiPost("/api/agent/reimagine", {
       character: state.character,
       mode: reimagineMode,
@@ -743,6 +744,13 @@ export async function runReimagine() {
       format: formatSelect ? formatSelect.value : "bbcode",
       eraPromptSnippet: eraSelect && eraSelect.value ? eraSelect.value : undefined,
       chatHistory: state.agentChatHistory.filter((m) => !m.isPending),
+      imageSendMode,
+      ...(imageSendMode !== "off" && Array.isArray(state.storyArcImages) && state.storyArcImages.length > 0
+        ? { images: state.storyArcImages }
+        : {}),
+      ...(imageSendMode !== "off" && state.storyArcActImages && Object.keys(state.storyArcActImages).length > 0
+        ? { actImages: state.storyArcActImages }
+        : {}),
       provider: state.provider,
     });
     if (res.character && Object.keys(res.character).length) {
@@ -768,50 +776,293 @@ export async function runReimagine() {
   }
 }
 
+const arcPickerState = {
+  spark: { order: [], disabled: new Set(), collapsed: false },
+  reimagine: { order: [], disabled: new Set(), collapsed: false },
+};
+
+function getAvailableArcImages(excludeAvatar = false) {
+  const items = [];
+  const seen = new Set();
+  const addItem = (key, label, url, source) => {
+    if (typeof url === "string" && url.startsWith("data:image/") && !seen.has(url)) {
+      seen.add(url);
+      items.push({ key, label, url, source });
+    }
+  };
+  (state.visionImages || []).forEach((url, idx) => {
+    addItem(`vision:${idx}`, `Ref ${idx + 1}`, url, "vision");
+  });
+  (state.character?.extensions?.gallery || []).forEach((g, idx) => {
+    addItem(`gallery:${idx}`, g?.name || `Gallery ${idx + 1}`, g?.dataUrl, "gallery");
+  });
+  if (!excludeAvatar) {
+    addItem("avatar", "Avatar", state.character?.avatar, "avatar");
+  }
+  return items;
+}
+
+function getOrderedArcImages(scope, excludeAvatar = false) {
+  const available = getAvailableArcImages(excludeAvatar);
+  const byKey = new Map(available.map((item) => [item.key, item]));
+  const st = arcPickerState[scope];
+  // Sync order list with currently available keys while preserving user ordering
+  const nextOrder = st.order.filter((k) => byKey.has(k));
+  for (const item of available) {
+    if (!nextOrder.includes(item.key)) nextOrder.push(item.key);
+  }
+  st.order = nextOrder;
+  return nextOrder.map((k) => ({ ...byKey.get(k), selected: !st.disabled.has(k) }));
+}
+
+function collectStoryArcImages(scope, excludeAvatar = false) {
+  return getOrderedArcImages(scope, excludeAvatar)
+    .filter((item) => item.selected)
+    .map((item) => item.url);
+}
+
+function getImageSendMode() {
+  if (state.imageSendMode === "fragmented" || state.imageSendMode === "on" || state.imageSendMode === "off") {
+    return state.imageSendMode;
+  }
+  return state.sendGalleryImagesToAi ? "on" : "off";
+}
+
+function ensureImageModeEnabledForImageOnly() {
+  const mode = getImageSendMode();
+  if (mode !== "off") return mode;
+  const enableNow = confirm(
+    "Image sending is currently OFF in Settings.\n\nClick OK to switch to ON mode now and continue (you can choose 'Fragmented' in Settings for short-context models)."
+  );
+  if (!enableNow) return "off";
+  state.imageSendMode = "on";
+  state.sendGalleryImagesToAi = true;
+  localStorage.setItem("cg_send_gallery_images_to_ai", "on");
+  const sel = document.getElementById("setting-send-gallery-images-mode");
+  if (sel) sel.value = "on";
+  renderAllArcImagePickers();
+  return "on";
+}
+
+function setArcStatus(statusId, res, imageOnly) {
+  const elStatus = document.getElementById(statusId);
+  if (!elStatus) return;
+  const actCount = Array.isArray(res?.acts) ? res.acts.length : 0;
+  const imgCount = typeof res?.imageCount === "number" ? res.imageCount : 0;
+  const batches = res?.fragmentedBatches;
+  const parts = [];
+  if (actCount > 0) {
+    parts.push(`✓ Drafted ${actCount} act${actCount === 1 ? "" : "s"}`);
+  } else {
+    parts.push("✓ Story arc updated");
+  }
+  if (imgCount > 0) {
+    parts.push(`from ${imgCount} image${imgCount === 1 ? "" : "s"}${imageOnly ? " (image-only)" : ""}`);
+  }
+  if (batches && batches > 1) {
+    parts.push(`(${batches} fragmented batches)`);
+  }
+
+  let html = `<div style="color: #6ee7b7; font-weight: 600;">${escapeHtml(parts.join(" "))}</div>`;
+  if (res?.warning || res?.truncated) {
+    const warnMsg = res.warning || "Output may have been truncated near the token limit.";
+    html += `<div style="color: #fbbf24; margin-top: 2px;">⚠️ ${escapeHtml(warnMsg)}</div>`;
+  }
+  elStatus.innerHTML = html;
+  elStatus.classList.remove("hidden");
+  showIpcToast(parts.join(" "), res?.truncated ? "warning" : "success");
+}
+
+function persistArcImageMappings(sentImages, acts) {
+  state.storyArcImages = Array.isArray(sentImages) ? [...sentImages] : [];
+  const actImages = {};
+  if (Array.isArray(acts) && Array.isArray(sentImages) && sentImages.length > 0) {
+    acts.forEach((act, idx) => {
+      if (Array.isArray(act?.imageIndices) && act.imageIndices.length > 0) {
+        const urls = act.imageIndices.map((i) => sentImages[i]).filter(Boolean);
+        if (urls.length > 0) actImages[idx] = urls;
+      }
+    });
+  }
+  state.storyArcActImages = actImages;
+}
+
+function renderArcImagePicker(scope, containerId, imageOnlyId) {
+  const container = document.getElementById(containerId);
+  if (!container) return;
+  const imageOnly = Boolean(document.getElementById(imageOnlyId)?.checked);
+  const items = getOrderedArcImages(scope, imageOnly);
+  const selectedCount = items.filter((i) => i.selected).length;
+  const mode = getImageSendMode();
+  const modeColor = mode === "fragmented" ? "#f59e0b" : mode === "on" ? "#10b981" : "#94a3b8";
+
+  if (items.length === 0) {
+    container.innerHTML = `
+      <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; color:var(--text-muted);">
+        <span>No ${imageOnly ? "reference/gallery images (avatar excluded in Image-Only)" : "attached/gallery images"} available.</span>
+        <span style="color:${modeColor}; font-weight:700; text-transform:uppercase;">${mode}</span>
+      </div>`;
+    return;
+  }
+
+  const tiles = items
+    .map(
+      (item, idx) => `
+      <div style="position:relative; width:56px; border:1px solid ${item.selected ? "var(--accent-cyan)" : "var(--border-color)"}; border-radius:4px; overflow:hidden; background:var(--bg-primary); opacity:${item.selected ? "1" : "0.45"};" title="${escapeHtml(item.label)}">
+        <img src="${item.url}" alt="${escapeHtml(item.label)}" style="width:56px; height:44px; object-fit:cover; display:block;" />
+        <input type="checkbox" class="arc-img-chk" data-scope="${scope}" data-key="${escapeHtml(item.key)}" ${item.selected ? "checked" : ""} style="position:absolute; top:2px; left:2px; margin:0; cursor:pointer;" />
+        <div style="position:absolute; top:2px; right:2px; background:rgba(0,0,0,0.7); color:#fff; font-size:9px; padding:0 3px; border-radius:2px;">${idx + 1}</div>
+        <div style="display:flex; justify-content:space-between; align-items:center; padding:1px 2px; background:rgba(0,0,0,0.55);">
+          <button type="button" class="arc-img-move" data-scope="${scope}" data-key="${escapeHtml(item.key)}" data-dir="-1" ${idx === 0 ? "disabled" : ""} style="border:none; background:none; color:#cbd5e1; font-size:9px; cursor:pointer; padding:0 2px;">◀</button>
+          <span style="font-size:8px; color:#cbd5e1; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; max-width:26px;">${item.source === "vision" ? "Ref" : item.source === "avatar" ? "Av" : "Gal"}</span>
+          <button type="button" class="arc-img-move" data-scope="${scope}" data-key="${escapeHtml(item.key)}" data-dir="1" ${idx === items.length - 1 ? "disabled" : ""} style="border:none; background:none; color:#cbd5e1; font-size:9px; cursor:pointer; padding:0 2px;">▶</button>
+        </div>
+      </div>`
+    )
+    .join("");
+
+  container.innerHTML = `
+    <div style="display:flex; justify-content:space-between; align-items:center; gap:6px; margin-bottom:5px; flex-wrap:wrap;">
+      <span style="color:var(--text-muted); font-weight:600;">Images: <strong style="color:var(--text-main);">${selectedCount}/${items.length}</strong>${imageOnly ? " (no limit, avatar excluded)" : " (no limit)"}</span>
+      <div style="display:flex; align-items:center; gap:5px;">
+        <span style="color:${modeColor}; font-weight:700; text-transform:uppercase;" title="Change in Settings">${mode}</span>
+        <button type="button" class="btn btn-xs btn-ghost arc-img-all" data-scope="${scope}" style="padding:0 4px; font-size:9px;">All</button>
+        <button type="button" class="btn btn-xs btn-ghost arc-img-none" data-scope="${scope}" style="padding:0 4px; font-size:9px;">None</button>
+        <button type="button" class="btn btn-xs btn-ghost arc-img-refresh" data-scope="${scope}" style="padding:0 4px; font-size:9px;" title="Refresh image list">↻</button>
+      </div>
+    </div>
+    <div style="display:flex; flex-wrap:wrap; gap:5px; max-height:140px; overflow-y:auto;">${tiles}</div>`;
+}
+
+function renderAllArcImagePickers() {
+  renderArcImagePicker("spark", "spark-arc-image-picker", "spark-arc-image-only");
+  renderArcImagePicker("reimagine", "reimagine-arc-image-picker", "reimagine-arc-image-only");
+}
+
+if (typeof window !== "undefined") {
+  window.refreshStoryArcImagePickers = renderAllArcImagePickers;
+}
+
+document.addEventListener("change", (e) => {
+  const chk = e.target.closest?.(".arc-img-chk");
+  if (!chk) return;
+  const scope = chk.dataset.scope;
+  const key = chk.dataset.key;
+  if (!scope || !key || !arcPickerState[scope]) return;
+  if (chk.checked) arcPickerState[scope].disabled.delete(key);
+  else arcPickerState[scope].disabled.add(key);
+  renderAllArcImagePickers();
+});
+
+document.addEventListener("click", (e) => {
+  const moveBtn = e.target.closest?.(".arc-img-move");
+  if (moveBtn) {
+    const scope = moveBtn.dataset.scope;
+    const key = moveBtn.dataset.key;
+    const dir = parseInt(moveBtn.dataset.dir || "0", 10);
+    const st = arcPickerState[scope];
+    if (!st) return;
+    const idx = st.order.indexOf(key);
+    const nextIdx = idx + dir;
+    if (idx >= 0 && nextIdx >= 0 && nextIdx < st.order.length) {
+      [st.order[idx], st.order[nextIdx]] = [st.order[nextIdx], st.order[idx]];
+      renderAllArcImagePickers();
+    }
+    return;
+  }
+  const allBtn = e.target.closest?.(".arc-img-all");
+  if (allBtn && arcPickerState[allBtn.dataset.scope]) {
+    arcPickerState[allBtn.dataset.scope].disabled.clear();
+    renderAllArcImagePickers();
+    return;
+  }
+  const noneBtn = e.target.closest?.(".arc-img-none");
+  if (noneBtn && arcPickerState[noneBtn.dataset.scope]) {
+    const scope = noneBtn.dataset.scope;
+    const imageOnly = Boolean(document.getElementById(`${scope}-arc-image-only`)?.checked);
+    arcPickerState[scope].disabled = new Set(getAvailableArcImages(imageOnly).map((i) => i.key));
+    renderAllArcImagePickers();
+    return;
+  }
+  const refBtn = e.target.closest?.(".arc-img-refresh");
+  if (refBtn) {
+    renderAllArcImagePickers();
+  }
+});
+
+function wireArcImageOnlyToggle(imageOnlyId, sendImagesId, actsId, guidanceId) {
+  const imgOnlyEl = document.getElementById(imageOnlyId);
+  if (!imgOnlyEl) return;
+  const sync = () => {
+    const enabled = Boolean(imgOnlyEl.checked);
+    const sendEl = document.getElementById(sendImagesId);
+    const actsEl = document.getElementById(actsId);
+    const guideEl = document.getElementById(guidanceId);
+    if (enabled && sendEl) sendEl.checked = true;
+    if (sendEl) sendEl.disabled = enabled;
+    if (actsEl) actsEl.disabled = enabled;
+    if (guideEl) guideEl.disabled = enabled;
+    renderAllArcImagePickers();
+  };
+  imgOnlyEl.addEventListener("change", sync);
+  sync();
+}
+
+wireArcImageOnlyToggle("reimagine-arc-image-only", "reimagine-arc-send-images", "reimagine-arc-acts", "reimagine-arc-guidance");
+wireArcImageOnlyToggle("spark-arc-image-only", "spark-arc-send-images", "spark-arc-acts", "spark-arc-guidance");
+
 // Story Arc Generator Button in Reimagine / Inspire
 document.getElementById("btn-generate-story-arc")?.addEventListener("click", async () => {
   const btn = document.getElementById("btn-generate-story-arc");
   const storyArcInput = document.getElementById("reimagine-story-arc");
   const guidanceInput = document.getElementById("reimagine-arc-guidance");
   const actsInput = document.getElementById("reimagine-arc-acts");
+  const imageOnly = Boolean(document.getElementById("reimagine-arc-image-only")?.checked);
 
-  if (!state.character?.name && !state.character?.description) {
+  if (!imageOnly && !state.character?.name && !state.character?.description) {
     alert("Please load or create a character first!");
     return;
   }
+  const effectiveMode = imageOnly ? ensureImageModeEnabledForImageOnly() : getImageSendMode();
+  if (imageOnly && effectiveMode === "off") return;
+
+  const sendImagesChecked = document.getElementById("reimagine-arc-send-images")?.checked !== false;
+  const useImages = effectiveMode !== "off" && (imageOnly || sendImagesChecked);
+  const imgs = useImages ? collectStoryArcImages("reimagine", imageOnly) : [];
+  if (imageOnly && imgs.length === 0) {
+    alert("Image-Only Story Arc mode requires at least one selected reference or gallery image (avatar is excluded).");
+    return;
+  }
+
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Drafting...";
+    btn.textContent = effectiveMode === "fragmented" && imgs.length > 2 ? "⏳ Drafting (batches)..." : "⏳ Drafting...";
   }
   try {
-    const hint = (guidanceInput?.value?.trim()) || (el.reimaginePrompt ? el.reimaginePrompt.value.trim() : "");
-    const requestedActs = actsInput ? (parseInt(actsInput.value, 10) || 3) : 3;
-    const useImages = state.sendGalleryImagesToAi && (document.getElementById("spark-arc-send-images")?.checked !== false);
-    const imgs = [];
-    if (useImages) {
-      const seen = new Set();
-      const addImg = (u) => {
-        if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
-          seen.add(u);
-          imgs.push(u);
+    const payload = imageOnly
+      ? {
+          imageOnly: true,
+          mode: "image_only",
+          imageSendMode: effectiveMode,
+          images: imgs,
+          provider: state.provider,
         }
-      };
-      (state.visionImages || []).forEach(addImg);
-      (state.character?.extensions?.gallery || []).forEach((g) => addImg(g?.dataUrl));
-      addImg(state.character?.avatar);
-    }
+      : {
+          character: state.character,
+          roughStoryHint: (guidanceInput?.value?.trim()) || (el.reimaginePrompt ? el.reimaginePrompt.value.trim() : ""),
+          minActs: Math.max(1, actsInput ? (parseInt(actsInput.value, 10) || 3) : 3),
+          mode: reimagineMode,
+          imageSendMode: useImages ? effectiveMode : "off",
+          images: imgs,
+          provider: state.provider,
+        };
 
-    const res = await apiPost("/api/story-arc/generate", {
-      character: state.character,
-      roughStoryHint: hint,
-      minActs: Math.max(1, requestedActs),
-      mode: reimagineMode,
-      images: imgs,
-      provider: state.provider
-    });
+    const res = await apiPost("/api/story-arc/generate", payload);
     if (res.storyArc && storyArcInput) {
       storyArcInput.value = res.storyArc;
     }
+    persistArcImageMappings(imgs, res.acts);
+    setArcStatus("reimagine-arc-status", res, imageOnly);
   } catch (e) {
     alert("Story arc error: " + e.message);
   } finally {
@@ -828,72 +1079,81 @@ document.getElementById("btn-spark-generate-story-arc")?.addEventListener("click
   const storyArcInput = document.getElementById("gen-story-arc");
   const guidanceInput = document.getElementById("spark-arc-guidance");
   const actsInput = document.getElementById("spark-arc-acts");
+  const imageOnly = Boolean(document.getElementById("spark-arc-image-only")?.checked);
 
-  const conceptText = el.genConcept?.value?.trim() || "";
-  const genreText = el.genGenre?.value?.trim() || "";
-  const toneText = el.genTone?.value?.trim() || "";
-  const eraText = el.genEra?.value?.trim() || "";
-  const themesText = (state.selectedThemes && state.selectedThemes.length) ? state.selectedThemes.join(", ") : "";
+  const effectiveMode = imageOnly ? ensureImageModeEnabledForImageOnly() : getImageSendMode();
+  if (imageOnly && effectiveMode === "off") return;
 
-  // If Spark has a concept/seed in the textarea, extract or construct character seed
-  let charName = state.character?.name || "Character";
-  let desc = conceptText;
-  if (genreText || toneText || themesText) {
-    const metaParts = [];
-    if (genreText) metaParts.push(`Genre: ${genreText}`);
-    if (toneText) metaParts.push(`Tone: ${toneText}`);
-    if (themesText) metaParts.push(`Themes/Tropes: ${themesText}`);
-    desc = desc ? `${desc}\n\n[Setting & Context]:\n${metaParts.join(" | ")}` : metaParts.join(" | ");
+  const sendImagesChecked = document.getElementById("spark-arc-send-images")?.checked !== false;
+  const useImages = effectiveMode !== "off" && (imageOnly || sendImagesChecked);
+  const imgs = useImages ? collectStoryArcImages("spark", imageOnly) : [];
+  if (imageOnly && imgs.length === 0) {
+    alert("Image-Only Story Arc mode requires at least one selected reference or gallery image (avatar is excluded).");
+    return;
   }
-
-  // Attempt to parse character name from concept sauce (e.g. "Character: Sarah — Title")
-  const charMatch = conceptText.match(/^Character:\s*([^—\n]+)/m);
-  if (charMatch && charMatch[1]) {
-    charName = charMatch[1].trim();
-  }
-
-  const charPayload = {
-    ...state.character,
-    name: charName,
-    description: desc || state.character?.description || "A dynamic character",
-    personality: state.character?.personality || "",
-    scenario: state.character?.scenario || "",
-  };
 
   if (btn) {
     btn.disabled = true;
-    btn.textContent = "⏳ Drafting...";
+    btn.textContent = effectiveMode === "fragmented" && imgs.length > 2 ? "⏳ Drafting (batches)..." : "⏳ Drafting...";
   }
   try {
-    const hint = (guidanceInput?.value?.trim()) || "";
-    const requestedActs = actsInput ? (parseInt(actsInput.value, 10) || 3) : 3;
-    const useImages = state.sendGalleryImagesToAi && (document.getElementById("spark-arc-send-images")?.checked !== false);
-    const imgs = [];
-    if (useImages) {
-      const seen = new Set();
-      const addImg = (u) => {
-        if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
-          seen.add(u);
-          imgs.push(u);
-        }
+    let payload;
+    if (imageOnly) {
+      payload = {
+        imageOnly: true,
+        mode: "image_only",
+        imageSendMode: effectiveMode,
+        images: imgs,
+        provider: state.provider,
       };
-      (state.visionImages || []).forEach(addImg);
-      (state.character?.extensions?.gallery || []).forEach((g) => addImg(g?.dataUrl));
-      addImg(state.character?.avatar);
+    } else {
+      const conceptText = el.genConcept?.value?.trim() || "";
+      const genreText = el.genGenre?.value?.trim() || "";
+      const toneText = el.genTone?.value?.trim() || "";
+      const eraText = el.genEra?.value?.trim() || "";
+      const themesText = (state.selectedThemes && state.selectedThemes.length) ? state.selectedThemes.join(", ") : "";
+
+      let charName = state.character?.name || "Character";
+      let desc = conceptText;
+      if (genreText || toneText || themesText) {
+        const metaParts = [];
+        if (genreText) metaParts.push(`Genre: ${genreText}`);
+        if (toneText) metaParts.push(`Tone: ${toneText}`);
+        if (themesText) metaParts.push(`Themes/Tropes: ${themesText}`);
+        desc = desc ? `${desc}\n\n[Setting & Context]:\n${metaParts.join(" | ")}` : metaParts.join(" | ");
+      }
+
+      const charMatch = conceptText.match(/^Character:\s*([^—\n]+)/m);
+      if (charMatch && charMatch[1]) {
+        charName = charMatch[1].trim();
+      }
+
+      const charPayload = {
+        ...state.character,
+        name: charName,
+        description: desc || state.character?.description || "A dynamic character",
+        personality: state.character?.personality || "",
+        scenario: state.character?.scenario || "",
+      };
+
+      payload = {
+        character: charPayload,
+        roughStoryHint: (guidanceInput?.value?.trim()) || "",
+        eraPromptSnippet: eraText,
+        minActs: Math.max(1, actsInput ? (parseInt(actsInput.value, 10) || 3) : 3),
+        mode: "spark",
+        imageSendMode: useImages ? effectiveMode : "off",
+        images: imgs,
+        provider: state.provider,
+      };
     }
 
-    const res = await apiPost("/api/story-arc/generate", {
-      character: charPayload,
-      roughStoryHint: hint,
-      eraPromptSnippet: eraText,
-      minActs: Math.max(1, requestedActs),
-      mode: "spark",
-      images: imgs,
-      provider: state.provider
-    });
+    const res = await apiPost("/api/story-arc/generate", payload);
     if (res.storyArc && storyArcInput) {
       storyArcInput.value = res.storyArc;
     }
+    persistArcImageMappings(imgs, res.acts);
+    setArcStatus("spark-arc-status", res, imageOnly);
   } catch (e) {
     alert("Story arc error: " + e.message);
   } finally {

@@ -83,6 +83,9 @@ export async function generateCharacterCard(
     botMode: request.botMode,
     storyArc: request.storyArc,
     minAltGreetings: request.minAltGreetings,
+    images: request.images,
+    imageSendMode: request.imageSendMode,
+    actImages: request.actImages,
   });
 
   // Assemble pristine SillyTavern V2 Character Card (NO spine in final card)

@@ -594,6 +594,9 @@ export async function generateCharacterWithWeaverInterview(
     botMode: request.botMode,
     storyArc: request.storyArc,
     minAltGreetings: request.minAltGreetings,
+    images: request.images,
+    imageSendMode: request.imageSendMode,
+    actImages: request.actImages,
   });
 
   // Assemble pristine Character Card (Authoring Spine is strictly internal scaffolding and excluded from final card)

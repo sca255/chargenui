@@ -89,6 +89,7 @@ export function syncStateToUI() {
   if (typeof window.renderAltGreetings === "function") window.renderAltGreetings();
   if (typeof window.renderLorebook === "function") window.renderLorebook();
   if (typeof window.renderGallery === "function") window.renderGallery();
+  if (typeof window.refreshStoryArcImagePickers === "function") window.refreshStoryArcImagePickers();
   updateTokenMetrics();
   runLocalAudit();
   if (typeof window.updateAgentStudioSidebar === "function") window.updateAgentStudioSidebar();

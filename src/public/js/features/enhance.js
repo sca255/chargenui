@@ -22,10 +22,11 @@ export async function runEnhance(mode, options = {}, statusMsg = "Enhancing...")
 
   try {
     const imgs = [];
-    if (state.sendGalleryImagesToAi) {
+    const imageSendMode = state.imageSendMode || (state.sendGalleryImagesToAi ? "on" : "off");
+    if (imageSendMode !== "off") {
       const seen = new Set();
       const addImg = (u) => {
-        if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
+        if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u)) {
           seen.add(u);
           imgs.push(u);
         }
@@ -38,7 +39,14 @@ export async function runEnhance(mode, options = {}, statusMsg = "Enhancing...")
     const payload = {
       character: state.character,
       mode,
-      options: { ...options, ...(imgs.length > 0 ? { images: imgs } : {}) },
+      options: {
+        ...options,
+        imageSendMode,
+        ...(imgs.length > 0 ? { images: imgs } : {}),
+        ...(state.storyArcActImages && Object.keys(state.storyArcActImages).length > 0
+          ? { actImages: state.storyArcActImages }
+          : {}),
+      },
       provider: state.provider
     };
 
