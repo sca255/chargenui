@@ -126,9 +126,15 @@
 <input class="form-input" id="gen-tone" placeholder="e.g. Gritty, melancholic, dry wit, restrained yearning" type="text"/>
 </div>
 <div class="form-group">
-<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 4px;">
+<div style="display:flex; justify-content:space-between; align-items:center; margin-bottom: 4px; gap: 8px;">
   <label class="form-label" style="margin-bottom:0;">📖 Story Arc &amp; Narrative Trajectory (Steer Greetings &amp; Scenario)</label>
-  <button class="btn btn-xs btn-ghost" id="btn-spark-generate-story-arc" style="font-size: 11px; padding: 2px 8px; color: var(--accent-cyan); border: 1px solid rgba(6, 182, 212, 0.4);" type="button">⚡ Generate Arc</button>
+  <div style="display:flex; align-items:center; gap: 8px;">
+    <label style="display:flex; align-items:center; gap:4px; font-size:10px; color:var(--text-muted); cursor:pointer; white-space:nowrap;" title="Include attached/gallery images when generating this Story Arc (requires master toggle in Settings)">
+      <input type="checkbox" id="spark-arc-send-images" checked />
+      <span>👁️ Use Images</span>
+    </label>
+    <button class="btn btn-xs btn-ghost" id="btn-spark-generate-story-arc" style="font-size: 11px; padding: 2px 8px; color: var(--accent-cyan); border: 1px solid rgba(6, 182, 212, 0.4);" type="button">⚡ Generate Arc</button>
+  </div>
 </div>
 <div style="display: flex; gap: 6px; margin-bottom: 6px; align-items: center;">
   <input class="form-input" id="spark-arc-guidance" placeholder="Optional story guidance / plot beat..." style="font-size: 11px; flex: 1; padding: 4px 8px;" type="text"/>

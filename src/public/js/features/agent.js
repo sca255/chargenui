@@ -786,8 +786,9 @@ document.getElementById("btn-generate-story-arc")?.addEventListener("click", asy
   try {
     const hint = (guidanceInput?.value?.trim()) || (el.reimaginePrompt ? el.reimaginePrompt.value.trim() : "");
     const requestedActs = actsInput ? (parseInt(actsInput.value, 10) || 3) : 3;
+    const useImages = state.sendGalleryImagesToAi && (document.getElementById("spark-arc-send-images")?.checked !== false);
     const imgs = [];
-    if (state.sendGalleryImagesToAi) {
+    if (useImages) {
       const seen = new Set();
       const addImg = (u) => {
         if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
@@ -866,8 +867,9 @@ document.getElementById("btn-spark-generate-story-arc")?.addEventListener("click
   try {
     const hint = (guidanceInput?.value?.trim()) || "";
     const requestedActs = actsInput ? (parseInt(actsInput.value, 10) || 3) : 3;
+    const useImages = state.sendGalleryImagesToAi && (document.getElementById("spark-arc-send-images")?.checked !== false);
     const imgs = [];
-    if (state.sendGalleryImagesToAi) {
+    if (useImages) {
       const seen = new Set();
       const addImg = (u) => {
         if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
