@@ -15,6 +15,7 @@ export interface StoryArcRequest {
   minActs?: number;
   eraPromptSnippet?: string;
   mode?: "reimagine" | "redesign" | "inspire" | "spark";
+  images?: string[];
   provider: ProviderConfig;
 }
 
@@ -24,7 +25,7 @@ export interface StoryArcResponse {
 }
 
 export async function generateStoryArc(req: StoryArcRequest): Promise<StoryArcResponse> {
-  const { character, roughStoryHint, minActs = 3, eraPromptSnippet, mode = "reimagine", provider } = req;
+  const { character, roughStoryHint, minActs = 3, eraPromptSnippet, mode = "reimagine", images = [], provider } = req;
   const targetActs = Math.max(1, minActs);
   const name = character.name || "Character";
   const desc = character.description || "";
@@ -110,9 +111,26 @@ ${greetingsBlock}
 ${hintBlock}${eraBlock}
 Generate all ${targetActs} acts of the story arc in a single output now:`;
 
+  const validImages = Array.isArray(images)
+    ? images.filter((u) => typeof u === "string" && u.startsWith("data:image/")).slice(0, 6)
+    : [];
+
+  const userContent: ChatMessage["content"] =
+    validImages.length > 0
+      ? [
+          {
+            type: "text",
+            text:
+              userPrompt +
+              "\n\nVISUAL REFERENCE IMAGES:\nStudy the attached character/scene image(s) in detail (appearance, wardrobe, props, lighting, environment, and mood) and weave those visual cues into the story arc.",
+          },
+          ...validImages.map((url) => ({ type: "image_url" as const, image_url: { url } })),
+        ]
+      : userPrompt;
+
   const messages: ChatMessage[] = [
     { role: "system", content: systemPrompt },
-    { role: "user", content: userPrompt }
+    { role: "user", content: userContent }
   ];
 
   // Scale maxTokens appropriately so all acts fit in a single response without batching overhead

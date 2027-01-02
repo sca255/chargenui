@@ -158,7 +158,8 @@ export async function processEnhanceRequest(
         req.provider,
         originalPrompt,
         req.options?.storyArcOverride,
-        req.options?.minAltGreetings
+        req.options?.minAltGreetings,
+        (req.options as any)?.images
       );
       
       updatedChar = {

@@ -786,11 +786,24 @@ document.getElementById("btn-generate-story-arc")?.addEventListener("click", asy
   try {
     const hint = (guidanceInput?.value?.trim()) || (el.reimaginePrompt ? el.reimaginePrompt.value.trim() : "");
     const requestedActs = actsInput ? (parseInt(actsInput.value, 10) || 3) : 3;
+    const imgs = [];
+    const seen = new Set();
+    const addImg = (u) => {
+      if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
+        seen.add(u);
+        imgs.push(u);
+      }
+    };
+    (state.visionImages || []).forEach(addImg);
+    (state.character?.extensions?.gallery || []).forEach((g) => addImg(g?.dataUrl));
+    addImg(state.character?.avatar);
+
     const res = await apiPost("/api/story-arc/generate", {
       character: state.character,
       roughStoryHint: hint,
       minActs: Math.max(1, requestedActs),
       mode: reimagineMode,
+      images: imgs,
       provider: state.provider
     });
     if (res.storyArc && storyArcInput) {
@@ -851,12 +864,25 @@ document.getElementById("btn-spark-generate-story-arc")?.addEventListener("click
   try {
     const hint = (guidanceInput?.value?.trim()) || "";
     const requestedActs = actsInput ? (parseInt(actsInput.value, 10) || 3) : 3;
+    const imgs = [];
+    const seen = new Set();
+    const addImg = (u) => {
+      if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
+        seen.add(u);
+        imgs.push(u);
+      }
+    };
+    (state.visionImages || []).forEach(addImg);
+    (state.character?.extensions?.gallery || []).forEach((g) => addImg(g?.dataUrl));
+    addImg(state.character?.avatar);
+
     const res = await apiPost("/api/story-arc/generate", {
       character: charPayload,
       roughStoryHint: hint,
       eraPromptSnippet: eraText,
       minActs: Math.max(1, requestedActs),
       mode: "spark",
+      images: imgs,
       provider: state.provider
     });
     if (res.storyArc && storyArcInput) {

@@ -21,10 +21,22 @@ export async function runEnhance(mode, options = {}, statusMsg = "Enhancing...")
   }
 
   try {
+    const imgs = [];
+    const seen = new Set();
+    const addImg = (u) => {
+      if (typeof u === "string" && u.startsWith("data:image/") && !seen.has(u) && imgs.length < 6) {
+        seen.add(u);
+        imgs.push(u);
+      }
+    };
+    (state.visionImages || []).forEach(addImg);
+    (state.character?.extensions?.gallery || []).forEach((g) => addImg(g?.dataUrl));
+    addImg(state.character?.avatar);
+
     const payload = {
       character: state.character,
       mode,
-      options,
+      options: { ...options, ...(imgs.length > 0 ? { images: imgs } : {}) },
       provider: state.provider
     };
 

@@ -9,6 +9,7 @@ import { assertProviderConfigured } from "../utils/provider.js";
 import { updateActiveCardBadge, fetchLibrary } from "./library.js";
 import { openIncorporateModal } from "../modals/settings-and-incorporate.js";
 import { renderWeaverInterviewQuestions } from "./weaver.js";
+import { getCharacterGalleryImages, renderGallery } from "./gallery.js";
 
 // Vision Drag & Drop Handling
 el.visionDropzone?.addEventListener("click", () => el.visionFileInput?.click());
@@ -83,11 +84,35 @@ export function renderVisionPreviewStrip() {
   }
 }
 
+export function prefillGalleryFromVisionImages(dataUrls) {
+  if (!Array.isArray(dataUrls) || dataUrls.length === 0) return;
+  const gallery = getCharacterGalleryImages();
+  let added = false;
+  dataUrls.forEach((dataUrl, idx) => {
+    if (typeof dataUrl !== "string" || !dataUrl.trim()) return;
+    if (!gallery.some((g) => g.dataUrl === dataUrl)) {
+      gallery.push({
+        id: `gal_${Date.now()}_${idx}_${Math.random().toString(36).slice(2, 6)}`,
+        name: `Visual Seed #${gallery.length + 1}`,
+        dataUrl,
+        type: "scene",
+        isBackground: false,
+        createdAt: new Date().toISOString(),
+      });
+      added = true;
+    }
+  });
+  if (added) {
+    renderGallery();
+  }
+}
+
 export function setVisionImages(dataUrls) {
   const list = Array.isArray(dataUrls) ? dataUrls.filter((u) => typeof u === "string" && u.trim()) : [];
   state.visionImages = list;
   state.visionImageBase64 = list[0] || null;
   renderVisionPreviewStrip();
+  prefillGalleryFromVisionImages(list);
 }
 
 el.visionFileInput?.addEventListener("change", (e) => {
@@ -141,6 +166,7 @@ function handleVisionImageUpload(file) {
       state.visionImages.push(dataUrl);
     }
     renderVisionPreviewStrip();
+    prefillGalleryFromVisionImages([dataUrl]);
     // Also set avatar immediately if none set
     if (!state.character.avatar) {
       state.character.avatar = dataUrl;

@@ -135,7 +135,8 @@ export async function regenerateGreetingsWithoutSpine(
   provider: ProviderConfig,
   originalPrompt: string,
   storyArc?: string,
-  minAltGreetings: number = 3
+  minAltGreetings: number = 3,
+  images?: string[]
 ): Promise<{
   scenario: string;
   first_mes: string;
@@ -197,9 +198,26 @@ ${Array.from({ length: targetAltCount }, (_, i) =>
     getEffectiveEnhancerPrompts(provider).greetingsPuncherAlt ||
     "You are an elite dialogue specialist rendering the EXAMPLE DIALOGUES (Example Messages) and ALTERNATE GREETINGS from the Authoring Spine. You MUST follow ALL instructions exactly. You WILL generate the EXACT number of greetings requested. NO EXCUSES.";
 
+  const validImages = Array.isArray(images)
+    ? images.filter((u) => typeof u === "string" && u.startsWith("data:image/")).slice(0, 6)
+    : [];
+
+  const userContent: any =
+    validImages.length > 0
+      ? [
+          {
+            type: "text",
+            text:
+              prompt +
+              "\n\nVISUAL REFERENCE IMAGES:\nStudy the attached character/scene image(s) in detail (wardrobe, props, setting, lighting, mood) and use them as inspiration for distinct alternate greetings.",
+          },
+          ...validImages.map((url) => ({ type: "image_url", image_url: { url } })),
+        ]
+      : prompt;
+
   const messages = [
     { role: "system" as const, content: altPrompt },
-    { role: "user" as const, content: prompt },
+    { role: "user" as const, content: userContent },
   ];
 
   const res = await routeLLMJson<any>(provider, messages, { maxTokens: 32768, temperature: 0.7 });
